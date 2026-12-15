@@ -4,17 +4,12 @@
 
 Рабочая ветка: `refactor/senior-cleanup`.
 
-PR: [#1 — Refactor: validate inputs and clean up project](https://github.com/4AgesDead/PecStorm/pull/1). PR открыт, не слит. `main` не изменялся.
-
-Текущий HEAD: `ec335175`. Ветка синхронизирована с актуальным `main`: 29 коммитов впереди, 0 позади. PR содержит 64 изменённых файла (+1578 / −1921).
+PR: [#1 — Refactor: validate inputs and clean up project](https://github.com/4AgesDead/PecStorm/pull/1). PR открыт, не слит. `main` не изменялся; ветка не отстаёт от актуального `main`.
 
 ## Проверки
 
-GitHub Actions на текущем HEAD:
-- Run #222 (push) — success.
-- Run #223 (pull request) — success.
+Последние полные проверки исходного состояния PR — GitHub Actions run #224 (push) и #225 (pull request), оба завершились успешно:
 
-В обоих прогонах:
 - 170 unit-тестов прошли.
 - `pip check` — без конфликтов зависимостей.
 - `compileall` — все Python-исходники скомпилированы.
