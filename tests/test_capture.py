@@ -3,7 +3,8 @@
 import unittest
 
 from multiview3d.capture import (
-    FrameReader, LatestFrameBuffer, build_readers, read_all_offline, read_first_aligned,
+    FrameReader, LatestFrameBuffer, OpenCvFrameSource, build_readers,
+    read_all_offline, read_first_aligned,
 )
 from multiview3d.detect import ColorBlobDetector
 from multiview3d.sim import make_sim_setup, SimCameraStream, SimSource
@@ -92,6 +93,46 @@ class TestCapture(unittest.TestCase):
         reader.start()
         self.assertIsNotNone(reader.latest(timeout=1.0))
         reader.close()
+
+
+    def test_video_source_falls_back_when_container_fps_is_invalid(self):
+        import numpy as np
+        from unittest.mock import patch
+
+        class FakeCapture:
+            def isOpened(self):
+                return True
+
+            def get(self, _property):
+                return float("nan")
+
+            def read(self):
+                return True, np.zeros((2, 2, 3), dtype=np.uint8)
+
+            def release(self):
+                pass
+
+        with patch("multiview3d.capture.cv2.VideoCapture", return_value=FakeCapture()):
+            source = OpenCvFrameSource("synthetic", fps_fallback=24.0)
+            self.assertEqual(source.fps, 24.0)
+            stamp, _, _ = source.read()
+            self.assertEqual(stamp, 0.0)
+            source.close()
+
+    def test_video_source_rejects_invalid_fallback_and_size(self):
+        from unittest.mock import patch
+
+        with patch("multiview3d.capture.cv2.VideoCapture") as video_capture:
+            with self.assertRaisesRegex(ValueError, "fps_fallback"):
+                OpenCvFrameSource("synthetic", fps_fallback=float("nan"))
+            with self.assertRaisesRegex(ValueError, "size"):
+                OpenCvFrameSource("synthetic", size=(0, 480))
+            video_capture.assert_not_called()
+
+    def test_offline_reader_accepts_empty_source_list(self):
+        self.assertEqual(list(read_all_offline([])), [])
+        self.assertIsNone(read_first_aligned([]))
+
 
 
 if __name__ == "__main__":
