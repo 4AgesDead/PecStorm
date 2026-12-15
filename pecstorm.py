@@ -16,6 +16,7 @@
 from __future__ import annotations
 
 import argparse
+import csv
 import subprocess
 import sys
 from pathlib import Path
@@ -79,9 +80,22 @@ def run_script(script: str, extra: list[str]) -> int:
 
 
 def pid_alive(pid: int) -> bool:
-    out = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"],
-                         capture_output=True, text=True).stdout
-    return str(pid) in out
+    if pid <= 0:
+        return False
+    try:
+        result = subprocess.run(
+            ["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError:
+        return False
+
+    for row in csv.reader(result.stdout.splitlines()):
+        if len(row) >= 2 and row[1].isdigit() and int(row[1]) == pid:
+            return True
+    return False
 
 
 def dashboard_pids() -> list[int]:
@@ -103,7 +117,7 @@ def stop_launch() -> int:
     if PID_FILE.exists():
         try:
             pid = int(PID_FILE.read_text(encoding="utf-8").strip())
-        except ValueError:
+        except (OSError, ValueError):
             pid = None
         if pid and pid_alive(pid):
             subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"],
