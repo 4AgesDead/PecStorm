@@ -336,13 +336,43 @@ def bundle_adjust(
     """
     from scipy.optimize import least_squares
 
-    observations = list(observations)
-    pts = np.asarray(points_3d, dtype=np.float64).reshape(-1, 3).copy()
-    pixels = np.asarray(observed_pixels, dtype=np.float64).reshape(-1, 2)
-    cams = [copy.deepcopy(c) for c in cameras]
+    if not cameras:
+        raise ValueError("для bundle adjustment нужна хотя бы одна камера")
+    if not isinstance(adjust_intrinsics, bool):
+        raise TypeError("adjust_intrinsics должен быть bool")
 
+    observations = list(observations)
+    if not observations:
+        raise ValueError("для bundle adjustment нужны наблюдения")
+
+    pts = np.asarray(points_3d, dtype=np.float64)
+    if pts.ndim != 2 or pts.shape[1] != 3 or pts.shape[0] == 0:
+        raise ValueError("points_3d должен иметь форму (N, 3), где N > 0")
+    pts = pts.copy()
+
+    pixels = np.asarray(observed_pixels, dtype=np.float64)
+    if pixels.shape != (len(observations), 2):
+        raise ValueError("observed_pixels должен иметь форму (число наблюдений, 2)")
+
+    obs = np.asarray(observations)
+    if obs.shape != (len(observations), 2) or not np.issubdtype(obs.dtype, np.integer):
+        raise TypeError("observations должен содержать пары целых индексов (камера, точка)")
+    cam_idx, pt_idx = obs.T.astype(np.int64, copy=False)
+
+    if np.any(cam_idx < 0) or np.any(cam_idx >= len(cameras)):
+        raise ValueError("индекс камеры в observations вне допустимого диапазона")
+    if np.any(pt_idx < 0) or np.any(pt_idx >= len(pts)):
+        raise ValueError("индекс 3D-точки в observations вне допустимого диапазона")
+    if not np.isfinite(pts).all() or not np.isfinite(pixels).all():
+        raise ValueError("points_3d и observed_pixels должны содержать только конечные значения")
+
+    cams = [copy.deepcopy(c) for c in cameras]
     n_cam = len(cams)
     n_point = pts.shape[0]
+    if np.unique(cam_idx).size != n_cam:
+        raise ValueError("каждая камера должна иметь хотя бы одно наблюдение")
+    if np.unique(pt_idx).size != n_point:
+        raise ValueError("каждая 3D-точка должна иметь хотя бы одно наблюдение")
     n_ext = 6 * n_cam
     int_per_cam = 4 if adjust_intrinsics else 0
     n_int = int_per_cam * n_cam
@@ -393,9 +423,6 @@ def bundle_adjust(
             )
         return out, x[n_ext + n_int:].reshape(-1, 3)
 
-    cam_idx = np.array([c for c, _ in observations], dtype=np.int64)
-    pt_idx = np.array([p for _, p in observations], dtype=np.int64)
-
     def residuals(x: np.ndarray) -> np.ndarray:
         cams_i, pts_i = build(x)
         projected = np.empty((len(observations), 2), dtype=np.float64)
@@ -405,6 +432,15 @@ def bundle_adjust(
                 continue
             projected[mask] = project_points(cam, pts_i[pt_idx[mask]])
         return (projected - pixels).ravel()
+
+    if 2 * len(observations) < x0.size:
+        raise ValueError(
+            "недостаточно наблюдений для метода LM: число скалярных остатков "
+            "должно быть не меньше числа оптимизируемых параметров"
+        )
+    initial_residuals = residuals(x0)
+    if not np.isfinite(initial_residuals).all():
+        raise ValueError("начальная проекция наблюдений содержит неконечные значения")
 
     result = least_squares(residuals, x0, method="lm", max_nfev=200)
     new_cams, new_pts = build(result.x)
