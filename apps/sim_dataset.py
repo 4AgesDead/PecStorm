@@ -67,7 +67,7 @@ def main(argv: list[str] | None = None) -> int:
         try:
             plot_tracks_3d(tracks, truth, path=out / "trajectories.png",
                            title=f"multiview3d: {config.detector.get('kind', '?')}")
-        except Exception as exc:  # matplotlib может отсутствовать
+        except (ImportError, OSError, RuntimeError) as exc:
             print(f"Предупреждение: график не сохранён ({type(exc).__name__}: {exc})")
 
     print(f"Кадров обработано: {pipe.stats()['frames']}, треков: {len(tracks)}")
