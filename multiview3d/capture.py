@@ -63,6 +63,8 @@ class LatestFrameBuffer:
     """
 
     def __init__(self, maxlen: int = 2) -> None:
+        if isinstance(maxlen, bool) or not isinstance(maxlen, int) or maxlen < 1:
+            raise ValueError("maxlen должен быть положительным целым числом")
         self._q: queue.Queue = queue.Queue(maxsize=maxlen)
         self._lock = threading.Lock()
 
@@ -192,19 +194,18 @@ def build_readers(sources: Sequence[FrameSource], names: Sequence[str] | None = 
         raise ValueError(
             f"число имён ({len(names)}) не совпадает с числом источников ({len(sources)})"
         )
-    readers = []
-    resolved_names = []
-    for i, src in enumerate(sources):
-        name = names[i] if names is not None else (getattr(src, "name", None) or f"cam{i}")
-        name = str(name).strip()
-        if not name:
-            raise ValueError(f"имя источника {i} не может быть пустым")
-        resolved_names.append(name)
-        readers.append(FrameReader(src, name=name))
+    resolved_names = [
+        str(names[i] if names is not None else (getattr(src, "name", None) or f"cam{i}")).strip()
+        for i, src in enumerate(sources)
+    ]
+    if any(not name for name in resolved_names):
+        raise ValueError("имена источников не могут быть пустыми")
     if len(set(resolved_names)) != len(resolved_names):
         raise ValueError("имена источников должны быть уникальными")
-    for r in readers:
-        r.start()
+
+    readers = [FrameReader(src, name=name) for src, name in zip(sources, resolved_names)]
+    for reader in readers:
+        reader.start()
     return readers
 
 
