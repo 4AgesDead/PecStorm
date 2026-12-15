@@ -19,7 +19,7 @@
 Проверка, что ядро живо (≈3 с):
 
 ```powershell
-py -m unittest discover -s tests     # 156 тестов, OK
+py -m unittest discover -s tests     # 167 тестов, OK
 ```
 
 ## 1. Данные
