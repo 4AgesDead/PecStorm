@@ -5,6 +5,9 @@ on:
     branches: [main, refactor/senior-cleanup]
   pull_request:
     branches: [main]
+    paths-ignore:
+      - "ПРЕЗЕНТАЦИЯ.pptx"
+      - "presentation/презентация.html"
 
 permissions:
   contents: read
@@ -57,7 +60,7 @@ jobs:
 
   commit-presentation:
     if: github.event_name == 'push' && github.ref == 'refs/heads/refactor/senior-cleanup'
-    needs: presentation
+    needs: [unittest, presentation]
     runs-on: ubuntu-latest
     permissions:
       contents: write
