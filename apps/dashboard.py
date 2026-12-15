@@ -387,7 +387,7 @@ class Tracker:
                 if ok:
                     with self.lock:
                         self.frames["map"] = buf.tobytes()
-            except Exception as exc:
+            except (cv2.error, ValueError, OverflowError) as exc:
                 print(f"карта: {exc}", file=sys.stderr)
             dt = time.perf_counter() - t0
             self.fps_now = 1.0 / max(dt, 1e-6)
