@@ -8,8 +8,8 @@
   этапами (одна строка = одна детекция);
 * ``run_reconstruction`` — покадровое слияние с позами ``CameraStateProvider``
   (cam5 вращается) и калиброванным сдвигом якоря;
-* ``export_estimates`` — CSV/JSON оценок 3D в DTO §11 брифа
-  (frame/time/method/status/camera_ids/confidence/uncertainty).
+* ``export_estimates`` — CSV/JSON оценок 3D в формате с полями
+  frame/time/method/status/camera_ids/confidence/uncertainty.
 
 Все стадии не изменяют исходные файлы датасета.
 """
@@ -298,7 +298,7 @@ def load_estimates(path: str | Path) -> list[TrackPoint]:
 
 
 def export_estimates(result: ReconstructionResult, path: str | Path) -> int:
-    """Экспорт оценок в CSV (колонки DTO §11); возвращает число строк."""
+    """Экспорт оценок в CSV; возвращает число строк."""
     p = Path(path)
     p.parent.mkdir(parents=True, exist_ok=True)
     by_frame: dict[int, TrackPoint] = {}
@@ -327,7 +327,7 @@ def export_estimates(result: ReconstructionResult, path: str | Path) -> int:
 
 def estimates_json(result: ReconstructionResult, *, meta: dict[str, Any] | None = None
                    ) -> dict[str, Any]:
-    """JSON: ``{"meta": ..., "estimates": [DTO §11], "coverage": ...}``."""
+    """JSON содержит метаданные, список оценок и статистику покрытия."""
     rows = []
     for track in result.pipeline.all_tracks():
         for pt in sorted(track.points, key=lambda q: (q.timestamp, q.status)):

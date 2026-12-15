@@ -50,12 +50,56 @@ class TestGeometry(unittest.TestCase):
         X = triangulate_rays(rays, [cam_center(c) for c in cams])
         self.assertLess(np.linalg.norm(X - self.X[0]) * 1000.0, 0.1)
 
+    def test_triangulate_rejects_mismatched_ray_and_origin_counts(self):
+        with self.assertRaisesRegex(ValueError, "не совпадает"):
+            triangulate_rays([np.array([0.0, 0.0, 1.0])], [])
+
+    def test_triangulate_requires_two_rays(self):
+        with self.assertRaisesRegex(ValueError, "как минимум два"):
+            triangulate_rays([np.array([0.0, 0.0, 1.0])],
+                             [np.zeros(3)])
+
+    def test_triangulate_rejects_zero_direction(self):
+        with self.assertRaisesRegex(ValueError, "ненулевым"):
+            triangulate_rays([np.zeros(3), np.array([0.0, 0.0, 1.0])],
+                             [np.zeros(3), np.ones(3)])
+
+    def test_triangulate_rejects_non_finite_ray(self):
+        with self.assertRaisesRegex(ValueError, "конечными"):
+            triangulate_rays([np.array([np.nan, 0.0, 1.0]),
+                              np.array([0.0, 0.0, 1.0])],
+                             [np.zeros(3), np.ones(3)])
+
+    def test_triangulate_rejects_parallel_rays(self):
+        rays = [np.array([0.0, 0.0, 1.0]), np.array([0.0, 0.0, 1.0])]
+        origins = [np.array([0.0, 0.0, 0.0]), np.array([1.0, 0.0, 0.0])]
+        with self.assertRaisesRegex(ValueError, "почти параллельны"):
+            triangulate_rays(rays, origins)
+
     def test_refine_point(self):
         cams = self.ds.cameras
         pixels = [project_point(c, self.X[1]) for c in cams]
         X = np.asarray(self.X[1]) + np.array([0.05, -0.03, 0.04])
         Xr = refine_point(cams, pixels, X)
         self.assertLess(np.linalg.norm(Xr - self.X[1]) * 1000.0, 5.0)
+
+    def test_refine_point_rejects_mismatched_inputs(self):
+        with self.assertRaisesRegex(ValueError, "не совпадает"):
+            refine_point(self.ds.cameras[:2], [np.zeros(2)], np.zeros(3))
+
+    def test_refine_point_requires_two_cameras(self):
+        with self.assertRaisesRegex(ValueError, "как минимум две"):
+            refine_point(self.ds.cameras[:1], [np.zeros(2)], np.zeros(3))
+
+    def test_refine_point_rejects_non_finite_initial_point(self):
+        pixels = [np.zeros(2), np.zeros(2)]
+        with self.assertRaisesRegex(ValueError, "конечные координаты"):
+            refine_point(self.ds.cameras[:2], pixels, np.array([np.nan, 0.0, 0.0]))
+
+    def test_refine_point_rejects_non_finite_pixels(self):
+        pixels = [np.array([np.nan, 0.0]), np.zeros(2)]
+        with self.assertRaisesRegex(ValueError, "пикселей должны быть конечными"):
+            refine_point(self.ds.cameras[:2], pixels, np.zeros(3))
 
     def test_epipolar_true_correspondence(self):
         """Истинные соответствия: эпиполярное расстояние ~0, ложные — большие."""

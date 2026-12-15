@@ -225,7 +225,7 @@ py experiments/robustness_benchmark.py
 Конфиг конвейера: `config/truck.json` (камеры, детектор, пороги слияния,
 пять потоков `kind=truck` для `apps/live.py`).
 
-## 9. Статусы и формат вывода (§11 брифа)
+## 9. Статусы и формат вывода
 
 `Estimates3D` (`out/truck/estimates.csv` / `.json`):
 

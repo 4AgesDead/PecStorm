@@ -50,6 +50,19 @@ class CameraCalibration:
                 f"unit должен быть числом-множителем в метры (1.0 = метры), получено {self.unit!r}"
             ) from None
 
+        for name, value in (("K", self.K), ("dist", self.dist),
+                            ("R", self.R), ("t", self.t)):
+            if not np.isfinite(value).all():
+                raise ValueError(f"{name} камеры должен содержать только конечные значения")
+        if self.K[0, 0] <= 0.0 or self.K[1, 1] <= 0.0:
+            raise ValueError("фокусные расстояния камеры должны быть положительными")
+        if abs(float(np.linalg.det(self.K))) <= 1e-12:
+            raise ValueError("матрица внутренних параметров K должна быть обратимой")
+        if not np.isfinite(self.unit) or self.unit <= 0.0:
+            raise ValueError("unit должен быть конечным положительным множителем")
+        if self.width < 0 or self.height < 0:
+            raise ValueError("ширина и высота камеры не могут быть отрицательными")
+
     @property
     def projection_matrix(self) -> np.ndarray:
         """Матрица проекции P = K @ [R | t] (в OpenCV 5 нет composeProjectionMatrix)."""
@@ -106,7 +119,7 @@ class Detection2D:
 MEASURED = "MEASURED"
 """3D получен по >=2 видам (триангуляция) — измерение, а не прогноз."""
 MONOCULAR = "MONOCULAR"
-"""Один вид: метрическая глубина без 3D-модели/опор невозможна (см. §2.6 брифа)."""
+"""Одного вида недостаточно для определения метрической глубины без дополнительной модели или опорных данных."""
 PREDICTED_ONLY = "PREDICTED_ONLY"
 """Измерения на кадре нет; позиция — прогноз фильтра Калмана."""
 UNOBSERVABLE = "UNOBSERVABLE"
@@ -123,8 +136,8 @@ class Observation3D:
     """Триангулированная точка в мировой системе координат (в метрах).
 
     Поля ``frame``/``method``/``status``/``confidence``/``uncertainty_xyz``
-    реализуют DTO из §11 брифа: статус и метод обязательны для корректной
-    оценки (нельзя смешивать измерения и прогнозы).
+    задают контракт наблюдения: статус и метод обязательны, чтобы при оценке
+    можно было отделить измерения от прогнозов.
     """
 
     timestamp: float

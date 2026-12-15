@@ -210,7 +210,7 @@ def main(argv: list[str] | None = None) -> int:
         from multiview3d.truck_dataset import TruckDataset
         gt_by_frame = TruckDataset.discover(
             args.root, repairs_path=args.repairs or None).ground_truth_by_frame()
-    except Exception as exc:  # нет данных — график построится по GT из CSV
+    except (OSError, ValueError, RuntimeError) as exc:  # нет данных — график строится по GT из CSV
         print(f"  GT датасета недоступен ({exc}); компоненты — по GT из CSV")
     if plot_components(rows, gt_by_frame, out_dir / "components_vs_time.png",
                        out_dir / "components_error_vs_time.png", fps=fps,

@@ -12,6 +12,7 @@ import numpy as np
 from multiview3d.calibration import (
     board_object_points,
     calibrate_camera_from_images,
+    collect_views,
     load_calibration,
     reprojection_rms,
     save_calibration,
@@ -105,6 +106,30 @@ class TestCalibration(unittest.TestCase):
         self.assertGreaterEqual(n_views, 4)
         self.assertLess(rms_max, 2.5)
 
+    def test_board_pattern_requires_valid_dimensions(self):
+        for pattern in ((1, 6), (9, 0), (True, 6)):
+            with self.subTest(pattern=pattern):
+                with self.assertRaisesRegex(ValueError, "целые размеры"):
+                    board_object_points(pattern, 0.03)
+
+    def test_board_square_size_must_be_finite_and_positive(self):
+        for square in (0.0, -0.03, float("nan"), float("inf")):
+            with self.subTest(square=square):
+                with self.assertRaisesRegex(ValueError, "square_size_mm"):
+                    board_object_points((9, 6), square)
+
+    def test_collect_views_rejects_empty_input(self):
+        with self.assertRaisesRegex(ValueError, "хотя бы один кадр"):
+            collect_views([], (9, 6))
+
+    def test_collect_views_rejects_mixed_paths_and_arrays(self):
+        with self.assertRaisesRegex(TypeError, "только пути или только numpy-кадры"):
+            collect_views(["missing.png", np.zeros((10, 10, 3), np.uint8)], (9, 6))
+
+    def test_calibrate_camera_rejects_empty_images(self):
+        with self.assertRaisesRegex(ValueError, "хотя бы один кадр"):
+            calibrate_camera_from_images("cam", [], (9, 6))
+
     def test_save_load_roundtrip(self):
         import tempfile
         from pathlib import Path
@@ -119,6 +144,32 @@ class TestCalibration(unittest.TestCase):
             self.assertEqual(cams[0].name, "c1")
             self.assertEqual(meta.get("m"), 1)
             np.testing.assert_allclose(cams[0].t, cam.t)
+
+    def test_calibration_rejects_non_finite_intrinsics(self):
+        from multiview3d.types import CameraCalibration
+        K = np.eye(3)
+        K[0, 0] = np.nan
+        with self.assertRaisesRegex(ValueError, "конечные значения"):
+            CameraCalibration("c", K, np.zeros(5), np.eye(3), np.zeros(3))
+
+    def test_calibration_rejects_non_positive_focal_length(self):
+        from multiview3d.types import CameraCalibration
+        K = np.eye(3)
+        K[0, 0] = 0.0
+        with self.assertRaisesRegex(ValueError, "фокусные расстояния"):
+            CameraCalibration("c", K, np.zeros(5), np.eye(3), np.zeros(3))
+
+    def test_calibration_rejects_non_positive_unit(self):
+        from multiview3d.types import CameraCalibration
+        with self.assertRaisesRegex(ValueError, "положительным"):
+            CameraCalibration("c", np.eye(3), np.zeros(5), np.eye(3),
+                              np.zeros(3), unit=0.0)
+
+    def test_calibration_rejects_negative_image_dimensions(self):
+        from multiview3d.types import CameraCalibration
+        with self.assertRaisesRegex(ValueError, "не могут быть отрицательными"):
+            CameraCalibration("c", np.eye(3), np.zeros(5), np.eye(3),
+                              np.zeros(3), width=-1)
 
     def test_unit_must_be_number(self):
         from multiview3d.types import CameraCalibration

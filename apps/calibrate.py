@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import argparse
 import sys
+
+import cv2
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -68,7 +70,7 @@ def main(argv: list[str] | None = None) -> int:
         try:
             cam, info = calibrate_camera_from_images(name, images, pattern,
                                                      args.square, args.kind)
-        except Exception as exc:
+        except (ValueError, OSError, cv2.error) as exc:
             print(f"Ошибка камеры {name}: {type(exc).__name__}: {exc}", file=sys.stderr)
             return 1
         cams.append(cam)

@@ -16,6 +16,7 @@ import json
 import statistics
 import sys
 import time
+import urllib.error
 import urllib.request
 from datetime import datetime
 from pathlib import Path
@@ -34,7 +35,8 @@ def get_stats(url: str) -> dict | None:
     try:
         with urllib.request.urlopen(url + "/api/stats", timeout=3) as fh:
             return json.loads(fh.read().decode("utf-8"))
-    except Exception:
+    except (urllib.error.URLError, TimeoutError, OSError,
+            json.JSONDecodeError, UnicodeDecodeError):
         return None
 
 

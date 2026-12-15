@@ -44,6 +44,37 @@ class TestCapture(unittest.TestCase):
         self.assertTrue(src.closed)
         self.assertTrue(reader.closed)
 
+    def test_build_readers_rejects_mismatched_names(self):
+        with self.assertRaisesRegex(ValueError, "не совпадает"):
+            build_readers(self._sources(), names=["only-one"])
+
+    def test_build_readers_rejects_duplicate_names(self):
+        with self.assertRaisesRegex(ValueError, "должны быть уникальными"):
+            build_readers(self._sources(), names=["cam", "cam"])
+
+    def test_read_aligned_rejects_invalid_tolerance(self):
+        from multiview3d.capture import read_aligned
+        with self.assertRaisesRegex(ValueError, "align_tolerance"):
+            read_aligned([], align_tolerance=float("nan"))
+
+    def test_read_aligned_rejects_impossible_min_cameras(self):
+        from multiview3d.capture import read_aligned
+        with self.assertRaisesRegex(ValueError, "min_cameras"):
+            read_aligned([], allow_partial=True, min_cameras=1)
+
+    def test_offline_reader_rejects_negative_frame_limit(self):
+        with self.assertRaisesRegex(ValueError, "max_frames"):
+            list(read_all_offline(self._sources(), max_frames=-1))
+
+    def test_offline_reader_rejects_non_finite_timestamps(self):
+        class BadTimestampSource:
+            def read(self):
+                import numpy as np
+                return float("nan"), np.zeros((2, 2, 3)), None
+
+        with self.assertRaisesRegex(ValueError, "таймкоды кадров"):
+            list(read_all_offline([BadTimestampSource()]))
+
     def test_latest_nonblocking(self):
         reader = FrameReader(self._sources()[0], "cam1")
         reader.start()

@@ -4,7 +4,7 @@
     python apps/evaluate_truck.py --estimates out/truck/estimates.csv
         --out-json out/truck/evaluation.json --out-csv out/truck/eval_per_frame.csv
 
-Метрики (§7.6 брифа):
+Метрики:
 * MAE/RMSE/медиана/P95/P99/max по **измерениям** (``MEASURED``), мм;
 * отдельно — статистика по прогнозам (``PREDICTED_ONLY``): это не точность
   измерения, а качество экстраполяции;

@@ -8,8 +8,6 @@ Provider кэширует строки CSV и строит ``CameraCalibration``
 from __future__ import annotations
 
 from dataclasses import dataclass
-from pathlib import Path
-
 import numpy as np
 
 from .types import CameraCalibration
@@ -37,20 +35,53 @@ class CameraStateProvider:
         self._static: dict[str, CameraCalibration] = {}
         self._meta: dict[str, tuple] = {}
         self._cache: dict[tuple[str, int], CameraCalibration] = {}
+
+        if image_size_fallback is not None:
+            if len(image_size_fallback) != 2 or any(int(v) <= 0 for v in image_size_fallback):
+                raise ValueError("image_size_fallback должен содержать положительные width и height")
+            fallback_w, fallback_h = map(int, image_size_fallback)
+        else:
+            fallback_w, fallback_h = 1920, 1080
+
         for spec in specs:
+            name = str(spec.name).strip()
+            if not name:
+                raise ValueError("имя камеры не может быть пустым")
+            if name in self._specs:
+                raise ValueError(f"дублирующееся имя камеры: {name!r}")
+            if not spec.csv_path:
+                raise ValueError(f"для камеры {name!r} не задан csv_path")
+
             parsed = parse_camera_csv(spec.csv_path)
+            if parsed.invalid_cells:
+                first = parsed.invalid_cells[0]
+                raise ValueError(
+                    f"в {spec.csv_path} обнаружены некорректные ячейки камеры: {first}"
+                )
+            if not parsed.rows:
+                raise ValueError(f"в {spec.csv_path} нет строк с позами камеры")
             if parsed.focal_mm is None or parsed.sensor_mm is None:
                 raise ValueError(f"в {spec.csv_path} нет focal length / размера сенсора")
-            w = spec.width or (image_size_fallback[0] if image_size_fallback else 1920)
-            h = spec.height or (image_size_fallback[1] if image_size_fallback else 1080)
-            self._specs[spec.name] = spec
-            self._rows[spec.name] = {r.frame: r for r in parsed.rows}
-            self._meta[spec.name] = (parsed.focal_mm, parsed.sensor_mm, w, h)
-            rot_keys = {r.rot for r in parsed.rows}
-            loc_keys = {r.loc for r in parsed.rows}
+
+            if spec.width < 0 or spec.height < 0:
+                raise ValueError(f"размеры камеры {name!r} не могут быть отрицательными")
+            w = int(spec.width) if spec.width else fallback_w
+            h = int(spec.height) if spec.height else fallback_h
+            if w <= 0 or h <= 0:
+                raise ValueError(f"размеры камеры {name!r} должны быть положительными")
+
+            frame_numbers = [row.frame for row in parsed.rows]
+            if len(set(frame_numbers)) != len(frame_numbers):
+                raise ValueError(f"в {spec.csv_path} есть повторяющиеся номера кадров")
+
+            self._specs[name] = spec
+            self._rows[name] = {row.frame: row for row in parsed.rows}
+            self._meta[name] = (parsed.focal_mm, parsed.sensor_mm, w, h)
+            rot_keys = {row.rot for row in parsed.rows}
+            loc_keys = {row.loc for row in parsed.rows}
             if len(rot_keys) == 1 and len(loc_keys) == 1:
-                self._static[spec.name] = camera_from_row(
-                    parsed.rows[0], spec.name, parsed.focal_mm, parsed.sensor_mm, w, h,
+                self._static[name] = camera_from_row(
+                    parsed.rows[0], name, parsed.focal_mm, parsed.sensor_mm, w, h,
                     legacy=True)
 
     @property

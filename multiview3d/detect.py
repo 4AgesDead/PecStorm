@@ -6,7 +6,6 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
 from typing import Protocol
 
 import numpy as np
@@ -21,30 +20,69 @@ class Detector(Protocol):
 
 def scale_to_model(width: int, height: int, model_size: int) -> tuple[int, int, float]:
     """Letterbox: сторона model_size, коэффициенты одинаковые по X/Y."""
+    if width <= 0 or height <= 0:
+        raise ValueError("ширина и высота кадра должны быть положительными")
+    if model_size < 2:
+        raise ValueError("model_size должен быть не меньше 2")
     scale = model_size / max(width, height)
-    new_w = int(round(width * scale)) // 2 * 2
-    new_h = int(round(height * scale)) // 2 * 2
+    # Не округляем размеры до чётных: для узких кадров это могло дать 0
+    # и привести к ошибке cv2.resize.
+    new_w = max(1, int(round(width * scale)))
+    new_h = max(1, int(round(height * scale)))
     pad_x = (model_size - new_w) // 2
     pad_y = (model_size - new_h) // 2
     return pad_x, pad_y, scale
 
 
 def nms(boxes: np.ndarray, scores: np.ndarray, iou_threshold: float = 0.45) -> list[int]:
-    """Жадный Non-Maximum Suppression; boxes: [N,4] в формате x1,y1,x2,y2."""
-    if len(boxes) == 0:
+    """Жадный Non-Maximum Suppression; возвращает индексы исходных массивов."""
+    boxes = np.asarray(boxes, dtype=float)
+    scores = np.asarray(scores, dtype=float).reshape(-1)
+    if boxes.ndim != 2 or boxes.shape[1] != 4:
+        raise ValueError(f"boxes должен иметь форму (N, 4), получено {boxes.shape}")
+    if boxes.shape[0] != scores.size:
+        raise ValueError(
+            f"число boxes ({boxes.shape[0]}) не совпадает с числом scores ({scores.size})"
+        )
+    if not np.isfinite(iou_threshold) or not 0.0 <= iou_threshold <= 1.0:
+        raise ValueError("iou_threshold должен быть конечным числом в диапазоне [0, 1]")
+    if boxes.shape[0] == 0:
         return []
-    x1, y1, x2, y2 = boxes[:, 0], boxes[:, 1], boxes[:, 2], boxes[:, 3]
+
+    x1, y1, x2, y2 = boxes.T
+    valid = (
+        np.isfinite(boxes).all(axis=1)
+        & np.isfinite(scores)
+        & (x2 > x1)
+        & (y2 > y1)
+    )
+    original_indices = np.flatnonzero(valid)
+    if original_indices.size == 0:
+        return []
+
+    valid_boxes = boxes[valid]
+    valid_scores = scores[valid]
+    x1, y1, x2, y2 = valid_boxes.T
     areas = (x2 - x1) * (y2 - y1)
-    order = scores.argsort()[::-1]
+    # Stable sort makes equal-confidence results deterministic.
+    order = np.argsort(-valid_scores, kind="stable")
     keep: list[int] = []
     while order.size:
         i = int(order[0])
-        keep.append(i)
-        inter_w = np.minimum(x2[order[1:]], x2[i]) - np.maximum(x1[order[1:]], x1[i])
-        inter_h = np.minimum(y2[order[1:]], y2[i]) - np.maximum(y1[order[1:]], y1[i])
-        inter = np.maximum(inter_w, 0) * np.maximum(inter_h, 0)
-        iou = inter / (areas[i] + areas[order[1:]] - inter + 1e-9)
-        order = order[1:][iou <= iou_threshold]
+        keep.append(int(original_indices[i]))
+        rest = order[1:]
+        if rest.size == 0:
+            break
+        inter_w = np.maximum(
+            np.minimum(x2[rest], x2[i]) - np.maximum(x1[rest], x1[i]), 0.0
+        )
+        inter_h = np.maximum(
+            np.minimum(y2[rest], y2[i]) - np.maximum(y1[rest], y1[i]), 0.0
+        )
+        inter = inter_w * inter_h
+        union = areas[i] + areas[rest] - inter
+        iou = np.divide(inter, union, out=np.zeros_like(inter), where=union > 0.0)
+        order = rest[iou <= iou_threshold]
     return keep
 
 
@@ -192,7 +230,7 @@ class YoloOnnxDetector:
                 parsed = ast.literal_eval(meta["names"])
                 if isinstance(parsed, dict):
                     names = {int(k): str(v) for k, v in parsed.items()}
-        except Exception:
+        except (SyntaxError, TypeError, ValueError):
             names = None
         self.names = names or dict(self.COCO_NAMES)
         if class_names:

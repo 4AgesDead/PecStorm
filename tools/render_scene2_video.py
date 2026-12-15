@@ -1,7 +1,7 @@
 """Видео «как веб-пульт» для scene2: 9 камер + план X–Y + таблица.
 
-Без GT: в таблице нет MAE, только фактические MEASURED/INTERPOLATED и доля
-кадров с реальным измерением. Это честная визуализация submission_scene2.csv.
+Без GT: в таблице нет MAE, отображаются числа MEASURED/INTERPOLATED и доля
+кадров с реальным измерением из submission_scene2.csv.
 
 Запуск:
     py tools/render_scene2_video.py `

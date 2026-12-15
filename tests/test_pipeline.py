@@ -8,7 +8,7 @@ import numpy as np
 
 from multiview3d.fusion import FusionConfig
 from multiview3d.metrics import evaluate
-from multiview3d.pipeline import MultiViewPipeline, PipelineConfig
+from multiview3d.pipeline import MultiViewPipeline, PipelineConfig, StreamConfig
 from multiview3d.sim import OracleSimSource, make_sim_setup
 from multiview3d.visualize import tracks_from_csv, tracks_to_csv, truth_from_csv, truth_to_csv
 
@@ -33,6 +33,43 @@ class TestPipeline(unittest.TestCase):
         self.assertEqual(rep.id_switches, 0)
         self.assertLessEqual(rep.overall.mean_mm, 30.0)
         self.assertGreaterEqual(min(rep.completeness.values()), 0.8)
+
+    def test_pipeline_config_rejects_non_object(self):
+        with self.assertRaisesRegex(ValueError, "JSON-объектом"):
+            PipelineConfig.from_dict([])
+
+    def test_pipeline_config_rejects_unknown_top_level_option(self):
+        with self.assertRaisesRegex(ValueError, "unexpected_option"):
+            PipelineConfig.from_dict({
+                "cameras": [],
+                "unexpected_option": True,
+            })
+
+    def test_pipeline_config_rejects_non_array_streams(self):
+        with self.assertRaisesRegex(ValueError, "JSON-массивом"):
+            PipelineConfig.from_dict({"cameras": [], "streams": {}})
+
+    def test_unknown_stream_option_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "unexpected_option"):
+            StreamConfig.from_dict({"kind": "file", "unexpected_option": True})
+
+    def test_non_object_stream_config_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "JSON-объектом"):
+            StreamConfig.from_dict([])
+
+    def test_unknown_fusion_option_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "unknown_option"):
+            PipelineConfig.from_dict({
+                "cameras": [],
+                "fusion": {"unknown_option": True},
+            })
+
+    def test_non_object_fusion_config_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "JSON-объектом"):
+            PipelineConfig.from_dict({
+                "cameras": [],
+                "fusion": [],
+            })
 
     def test_csv_json_roundtrip(self):
         ds = make_sim_setup(num_cameras=2, num_objects=1, fps=25, duration_s=0.4, seed=3)
