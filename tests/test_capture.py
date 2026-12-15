@@ -2,7 +2,9 @@
 
 import unittest
 
-from multiview3d.capture import FrameReader, build_readers, read_all_offline, read_first_aligned
+from multiview3d.capture import (
+    FrameReader, LatestFrameBuffer, build_readers, read_all_offline, read_first_aligned,
+)
 from multiview3d.detect import ColorBlobDetector
 from multiview3d.sim import make_sim_setup, SimCameraStream, SimSource
 
@@ -48,9 +50,19 @@ class TestCapture(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "не совпадает"):
             build_readers(self._sources(), names=["only-one"])
 
-    def test_build_readers_rejects_duplicate_names(self):
+    def test_build_readers_rejects_duplicate_names_before_creating_readers(self):
+        sources = self._sources()
         with self.assertRaisesRegex(ValueError, "должны быть уникальными"):
-            build_readers(self._sources(), names=["cam", "cam"])
+            build_readers(sources, names=["cam", "cam"])
+        self.assertTrue(all(not source.closed for source in sources))
+        for source in sources:
+            source.close()
+
+    def test_latest_frame_buffer_requires_positive_capacity(self):
+        for maxlen in (0, -1, True, 1.5):
+            with self.subTest(maxlen=maxlen):
+                with self.assertRaisesRegex(ValueError, "maxlen"):
+                    LatestFrameBuffer(maxlen=maxlen)
 
     def test_read_aligned_rejects_invalid_tolerance(self):
         from multiview3d.capture import read_aligned
