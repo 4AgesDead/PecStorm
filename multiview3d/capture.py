@@ -103,12 +103,22 @@ class OpenCvFrameSource:
 
     def __init__(self, source: str | int, *, size: tuple[int, int] | None = None,
                  fps_fallback: float = 30.0) -> None:
+        if not np.isfinite(fps_fallback) or fps_fallback <= 0.0:
+            raise ValueError("fps_fallback должен быть конечным положительным числом")
+        if size is not None and (
+            len(size) != 2
+            or any(isinstance(v, bool) or not isinstance(v, int) or v <= 0 for v in size)
+        ):
+            raise ValueError("size должен содержать две положительные целые размерности")
+
         self.source = source
         self.size = size
         self._cap = cv2.VideoCapture(source)
         if not self._cap.isOpened():
+            self._cap.release()
             raise RuntimeError(f"не удалось открыть источник: {source}")
-        self.fps = float(self._cap.get(cv2.CAP_PROP_FPS) or fps_fallback)
+        fps = float(self._cap.get(cv2.CAP_PROP_FPS))
+        self.fps = fps if np.isfinite(fps) and fps > 0.0 else float(fps_fallback)
         self._index = 0
 
     @property
@@ -265,6 +275,8 @@ def read_all_offline(sources: Sequence[FrameSource], *, align_tolerance: float =
     пропуска). Завершается, когда любой источник вернул None или выдано
     ``max_frames`` кадров.
     """
+    if not sources:
+        return
     if not np.isfinite(align_tolerance) or align_tolerance < 0.0:
         raise ValueError("align_tolerance должен быть конечным неотрицательным числом")
     if max_frames is not None and (not isinstance(max_frames, int) or max_frames < 0):
