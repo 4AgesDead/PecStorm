@@ -42,5 +42,24 @@ class TestPecstormCLI(unittest.TestCase):
         self.assertIn("launch", out)
 
 
+    def test_pid_alive_matches_the_complete_pid(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        output = '"python.exe","1234","Console","1","12,000 K"'
+        with patch("pecstorm.subprocess.run", return_value=SimpleNamespace(stdout=output)):
+            self.assertFalse(pecstorm.pid_alive(12))
+            self.assertTrue(pecstorm.pid_alive(1234))
+
+    def test_pid_alive_rejects_non_positive_pid_without_process_lookup(self):
+        from unittest.mock import patch
+
+        with patch("pecstorm.subprocess.run") as run:
+            self.assertFalse(pecstorm.pid_alive(0))
+            self.assertFalse(pecstorm.pid_alive(-1))
+            run.assert_not_called()
+
+
+
 if __name__ == "__main__":
     unittest.main()
