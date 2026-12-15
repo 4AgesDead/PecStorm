@@ -95,7 +95,14 @@ class DetectingFrameSource:
 
 def wrap_with_detector(sources: Iterable, detector, names: Iterable[str] | None = None
                        ) -> list[DetectingFrameSource]:
-    """Оборачивает последовательность источников одним общим детектором."""
-    names = list(names) if names is not None else ["" for _ in sources]
-    return [DetectingFrameSource(src, detector, name=name)
-            for src, name in zip(sources, names)]
+    """Оборачивает источники общим детектором, сохраняя порядок и проверяя имена."""
+    sources = list(sources)
+    resolved_names = list(names) if names is not None else ["" for _ in sources]
+    if len(resolved_names) != len(sources):
+        raise ValueError(
+            f"число имён ({len(resolved_names)}) не совпадает с числом источников ({len(sources)})"
+        )
+    return [
+        DetectingFrameSource(source, detector, name=name)
+        for source, name in zip(sources, resolved_names)
+    ]
