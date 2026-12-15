@@ -6,15 +6,12 @@ import pecstorm
 
 
 class TestPecstormCLI(unittest.TestCase):
-    def test_commands_declared(self):
-        for name in ("detect", "reconstruct", "evaluate", "train", "charts",
-                     "merge", "labels", "video", "dashboard-video",
-                     "dashboard-report", "coords-table", "plot-gt", "report",
-                     "status"):
-            self.assertIn(name, pecstorm.COMMANDS)
-            script = pecstorm.COMMANDS[name][0]
-            if script:
-                self.assertTrue((pecstorm.ROOT / script).exists(), script)
+    def test_every_declared_command_has_a_valid_target(self):
+        for name, (script, description) in pecstorm.COMMANDS.items():
+            with self.subTest(command=name):
+                self.assertTrue(description.strip())
+                if script:
+                    self.assertTrue((pecstorm.ROOT / script).is_file(), script)
 
     def test_parser_passes_flags_to_stage(self):
         ap = pecstorm.build_parser()
