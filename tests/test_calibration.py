@@ -11,6 +11,7 @@ import numpy as np
 
 from multiview3d.calibration import (
     board_object_points,
+    bundle_adjust,
     calibrate_camera_from_images,
     collect_views,
     load_calibration,
@@ -175,6 +176,55 @@ class TestCalibration(unittest.TestCase):
         from multiview3d.types import CameraCalibration
         with self.assertRaises(ValueError):
             CameraCalibration("c", np.eye(3), np.zeros(5), np.eye(3), np.zeros(3), unit="мм")
+
+
+    def test_bundle_adjust_rejects_invalid_observation_indices(self):
+        from multiview3d.types import CameraCalibration
+
+        cam = CameraCalibration(
+            "cam", np.array([[500.0, 0.0, 320.0], [0.0, 500.0, 240.0], [0.0, 0.0, 1.0]]),
+            np.zeros(5), np.eye(3), np.zeros(3), width=640, height=480,
+        )
+        point = np.array([[0.0, 0.0, 5.0]])
+        pixel = np.array([[320.0, 240.0]])
+        for observation, message in (((-1, 0), "индекс камеры"), ((0, 1), "индекс 3D-точки")):
+            with self.subTest(observation=observation):
+                with self.assertRaisesRegex(ValueError, message):
+                    bundle_adjust([cam], point, [observation], pixel)
+
+    def test_bundle_adjust_rejects_mismatched_pixel_count(self):
+        from multiview3d.types import CameraCalibration
+
+        cam = CameraCalibration(
+            "cam", np.array([[500.0, 0.0, 320.0], [0.0, 500.0, 240.0], [0.0, 0.0, 1.0]]),
+            np.zeros(5), np.eye(3), np.zeros(3), width=640, height=480,
+        )
+        with self.assertRaisesRegex(ValueError, "observed_pixels"):
+            bundle_adjust([cam], np.array([[0.0, 0.0, 5.0]]), [(0, 0)], np.empty((0, 2)))
+
+    def test_bundle_adjust_rejects_non_finite_data(self):
+        from multiview3d.types import CameraCalibration
+
+        cam = CameraCalibration(
+            "cam", np.array([[500.0, 0.0, 320.0], [0.0, 500.0, 240.0], [0.0, 0.0, 1.0]]),
+            np.zeros(5), np.eye(3), np.zeros(3), width=640, height=480,
+        )
+        with self.assertRaisesRegex(ValueError, "конечные значения"):
+            bundle_adjust([cam], np.array([[np.nan, 0.0, 5.0]]), [(0, 0)], np.array([[320.0, 240.0]]))
+
+    def test_bundle_adjust_rejects_underdetermined_lm_problem(self):
+        from multiview3d.types import CameraCalibration
+
+        cam = CameraCalibration(
+            "cam", np.array([[500.0, 0.0, 320.0], [0.0, 500.0, 240.0], [0.0, 0.0, 1.0]]),
+            np.zeros(5), np.eye(3), np.zeros(3), width=640, height=480,
+        )
+        with self.assertRaisesRegex(ValueError, "недостаточно наблюдений"):
+            bundle_adjust(
+                [cam], np.array([[0.0, 0.0, 5.0]]), [(0, 0)],
+                np.array([[320.0, 240.0]]),
+            )
+
 
 
 if __name__ == "__main__":
