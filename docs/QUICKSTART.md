@@ -19,7 +19,7 @@
 Проверка, что ядро живо (≈3 с):
 
 ```powershell
-py -m unittest discover -s tests     # 167 тестов, OK
+py -m unittest discover -s tests     # 170 тестов, OK
 ```
 
 ## 1. Данные
@@ -316,8 +316,8 @@ dX/dY/dZ и ошибка. Кодировка UTF-8 с BOM — Excel открыв
 
 * PowerShell показывает кириллицу как mojibake; для корректного вывода —
   `$env:PYTHONIOENCODING="utf-8"` перед запуском.
-* `unittest` пишет в stderr, поэтому PowerShell возвращает код 1 даже при
-  «OK» — смотреть на строку `Ran N tests ... OK`.
+* `unittest` выводит прогресс в stderr — это нормально. При успехе команда
+  завершается с кодом 0, а вывод заканчивается `Ran N tests ... OK`.
 * Полная детекция ~53 мин CPU; параллельные тяжёлые прогоны её замедляют.
 * `--video` у `apps/visualize_truck.py` пишет montage PNG, а не mp4.
 * JSON-файлы читаются с BOM (`utf-8-sig`) — файлы из PowerShell не ломают загрузку.
