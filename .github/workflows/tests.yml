@@ -74,7 +74,7 @@ jobs:
       - name: Commit generated files when presentation sources changed
         shell: bash
         run: |
-          if ! git diff-tree --no-commit-id --name-only -r "$GITHUB_SHA" | grep -Eq '^(tools/make_presentation.py|requirements-presentation.txt|results/.*|README.md|docs/(RESULTS|SCENE2)\.md); then
+          if ! git diff-tree --no-commit-id --name-only -r "$GITHUB_SHA" | grep -Eq 'make_presentation.py|requirements-presentation.txt|^results/|README.md|docs/RESULTS.md|docs/SCENE2.md'; then
             echo "No presentation source changes in this commit."
             exit 0
           fi
