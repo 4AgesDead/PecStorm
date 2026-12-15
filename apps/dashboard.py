@@ -82,7 +82,12 @@ for (const c of cams) {
   d.innerHTML = `<img src="/stream/${c}" alt="${c}"><div class="cap">${cap}</div>`;
   grid.appendChild(d);
 }
-async function ctl(action){ await fetch('/api/control?action='+action); }
+async function ctl(action){
+  await fetch('/api/control?action='+action, {
+    method: 'POST',
+    headers: {'X-PecStorm-Control': '1'}
+  });
+}
 async function tick(){
   try{
     const r = await fetch('/api/stats'); const s = await r.json();
@@ -461,27 +466,40 @@ def make_handler(tracker: Tracker):
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
                 self.wfile.write(body)
-            elif u.path == "/api/control":
-                action = parse_qs(u.query).get("action", [""])[0]
-                if action == "toggle":
-                    tracker.paused = not tracker.paused
-                elif action == "gt_toggle":
-                    tracker.show_gt = not tracker.show_gt
-                elif action == "conf_up":
-                    tracker.conf = min(tracker.conf + 0.05, 0.95)
-                    tracker.detector.conf = tracker.conf
-                elif action == "conf_down":
-                    tracker.conf = max(tracker.conf - 0.05, 0.05)
-                    tracker.detector.conf = tracker.conf
-                body = json.dumps({"ok": True, "paused": tracker.paused,
-                                   "conf": tracker.conf}).encode()
-                self.send_response(200)
-                self.send_header("Content-Type", "application/json")
-                self.send_header("Content-Length", str(len(body)))
-                self.end_headers()
-                self.wfile.write(body)
             else:
                 self.send_error(404)
+
+        def do_POST(self):
+            u = urlparse(self.path)
+            if u.path != "/api/control":
+                self.send_error(404)
+                return
+            if self.headers.get("X-PecStorm-Control") != "1":
+                self.send_error(403)
+                return
+
+            action = parse_qs(u.query).get("action", [""])[0]
+            if action == "toggle":
+                tracker.paused = not tracker.paused
+            elif action == "gt_toggle":
+                tracker.show_gt = not tracker.show_gt
+            elif action == "conf_up":
+                tracker.conf = min(tracker.conf + 0.05, 0.95)
+                tracker.detector.conf = tracker.conf
+            elif action == "conf_down":
+                tracker.conf = max(tracker.conf - 0.05, 0.05)
+                tracker.detector.conf = tracker.conf
+            else:
+                self.send_error(400, "unknown control action")
+                return
+
+            body = json.dumps({"ok": True, "paused": tracker.paused,
+                               "conf": tracker.conf}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
 
     return Handler
 
