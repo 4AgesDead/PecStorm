@@ -750,7 +750,18 @@ def build_html(out: Path) -> None:
     print(f"HTML: {out}")
 
 
+def validate_assets() -> None:
+    missing = sorted({
+        str(spec["image"].relative_to(ROOT))
+        for spec in SLIDES
+        if spec.get("kind") == "image" and not spec["image"].is_file()
+    })
+    if missing:
+        raise FileNotFoundError("Не найдены изображения слайдов: " + ", ".join(missing))
+
+
 def main() -> int:
+    validate_assets()
     pptx_path = ROOT / "ПРЕЗЕНТАЦИЯ.pptx"
     html_path = ROOT / "presentation" / "презентация.html"
     build_pptx(pptx_path)
