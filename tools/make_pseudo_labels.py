@@ -78,7 +78,7 @@ def main(argv: list[str] | None = None) -> int:
 
     frames = sorted(gt)
     lo, hi = ds.common_frame_range()
-    frames = [f for f in frames if lo <= f <= hi]   # GT идёт до 1001, видео — до 1000
+    frames = [f for f in frames if lo <= f <= hi]
     if args.limit:
         frames = frames[: args.limit]
 
