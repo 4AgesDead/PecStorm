@@ -125,20 +125,20 @@ def main(argv: list[str] | None = None) -> int:
     for key, items in sorted(by_key.items(), key=lambda kv: -len(kv[1])):
         items = sorted(items, key=lambda r: r["frame"])
         bias = fit(items)
-        # ``bias`` — медиана (estimate - gt); в конвейер подаётся обратный
-        # вектор: сдвиг прибавляется к оценке, чтобы перейти к pivot.
+
+
         correction = -bias
         n = len(items)
         in_sample = mae(items, bias)
 
-        # parity: фит на чётных кадрах -> проверка на нечётных, и наоборот
+
         even = [r for r in items if r["frame"] % 2 == 0]
         odd = [r for r in items if r["frame"] % 2 == 1]
         p1 = mae(odd, fit(even)) if even and odd else None
         p2 = mae(even, fit(odd)) if even and odd else None
         parity = None if p1 is None else round((p1 + p2) / 2.0, 3)
 
-        # time: фит на fit-диапазоне -> проверка на test-диапазоне
+
         fit_rows = [r for r in items
                     if args.fit_start <= r["frame"] <= args.fit_end]
         test_rows = [r for r in items
