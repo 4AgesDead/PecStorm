@@ -43,7 +43,7 @@ class TestCapture(unittest.TestCase):
         reader.start()
         item = reader.latest(timeout=1.0)
         self.assertIsNotNone(item)
-        reader.close()  # не должно бросать AttributeError
+        reader.close()
         self.assertTrue(src.closed)
         self.assertTrue(reader.closed)
 
