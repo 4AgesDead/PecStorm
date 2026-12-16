@@ -22,7 +22,7 @@ from multiview3d.scene2_dataset import Scene2Dataset
 
 def frames_to_run() -> list[int]:
     fs = set(range(0, 1932, 10))
-    fs.update(range(350, 651, 5))       # больше цели
+    fs.update(range(350, 651, 5))
     fs.update(range(1040, 1300, 5))
     return sorted(fs)
 
