@@ -154,7 +154,7 @@ def main(argv: list[str] | None = None) -> int:
         trail = all_trail[-args.trail:] if args.trail > 0 else all_trail
         map_trail = all_trail[-600:]
 
-        # карта
+
         map_c, map_view = render_map_panel(
             map_trail, None, pos, status, f / args.fps, f, map_view,
             size=(800, 450))
@@ -163,7 +163,7 @@ def main(argv: list[str] | None = None) -> int:
         canvas[TOP:TOP + TILE_H, 0:TILE_W] = map_tile
         border(canvas, 0, TOP, "план X–Y (мир)")
 
-        # 9 камер: слоты 1..9
+
         for ci, cam in enumerate(ds.cameras):
             slot = ci + 1
             x = (slot % 4) * TILE_W
@@ -174,7 +174,7 @@ def main(argv: list[str] | None = None) -> int:
             canvas[y:y + TILE_H, x:x + TILE_W] = tile
             border(canvas, x, y, cam.name)
 
-        # свободные слоты: метрики и легенда
+
         mx, my = 2 * TILE_W, TOP + 2 * TILE_H
         info = info_panel("", [
             (f"кадров: {processed} / {args.end - args.start + 1}", (220, 220, 220)),
@@ -196,7 +196,7 @@ def main(argv: list[str] | None = None) -> int:
         canvas[my:my + TILE_H, lx:lx + TILE_W] = legend
         border(canvas, lx, my, "легенда")
 
-        # нижняя таблица
+
         cv2.rectangle(canvas, (0, TABLE_Y), (W, H), (0, 0, 0), -1)
         cv2.putText(canvas, "scene2 · 3D-координаты грузовика по 9 камерам",
                     (40, TABLE_Y + 38), cv2.FONT_HERSHEY_SIMPLEX, 0.85,
