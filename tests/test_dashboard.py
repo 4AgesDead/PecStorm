@@ -29,7 +29,7 @@ class TestSmoothing(unittest.TestCase):
         t = np.arange(60, dtype=float)
         clean = np.stack([t, np.zeros_like(t), np.zeros_like(t)], axis=1)
         noisy = clean.copy()
-        noisy[:, 1] = 2.0 * (-1.0) ** t          # детерминированный «пилообразный» шум
+        noisy[:, 1] = 2.0 * (-1.0) ** t
         out = _smooth_run(noisy, 3)
         self.assertLess(out[5:-5, 1].std(), noisy[5:-5, 1].std() * 0.5)
 
