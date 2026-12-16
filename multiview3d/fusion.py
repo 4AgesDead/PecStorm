@@ -115,8 +115,8 @@ class FusionConfig:
     """
 
     def __post_init__(self) -> None:
-        # Ключ набора видов должен быть каноническим независимо от порядка,
-        # в котором камеры передал пользователь: {"cam5|cam3": ...} == {"cam3|cam5": ...}.
+
+
         if self.anchor_offset_views:
             self.anchor_offset_views = {
                 canonical_view_key(str(k).split("|")): tuple(float(v) for v in vec)
@@ -153,7 +153,7 @@ class TrackedObject:
     """True до второго наблюдения: скорость инициализируется по первой паре точек."""
     birth_position: np.ndarray = field(default_factory=lambda: np.zeros(3))
     birth_time: float = 0.0
-    # История (t, x, P) после update() — для rts_smooth снаружи.
+
     state_history: list[tuple[float, np.ndarray, np.ndarray]] = field(default_factory=list)
 
     @property
@@ -226,14 +226,14 @@ def build_correspondences(
             ]
             if not valid:
                 continue
-            # При равных score сохраняем исходный порядок детекций.
+
             _, best = max(valid, key=lambda item: (item[0], -item[1]))
             group[ci] = best
         return ([group] if group else []), []
 
     n = len(cameras)
     groups: list[dict[int, int]] = []
-    owner: dict[tuple[int, int], int] = {}  # (camera_idx, det_idx) -> номер группы
+    owner: dict[tuple[int, int], int] = {}
     rejected: list[str] = []
 
     def attach(cam_i: int, det_i: int, group_id: int) -> bool:
@@ -312,10 +312,10 @@ def triangulate_group(
     if mean_px > config.max_reprojection_px:
         return None
 
-    # Сдвиг якоря: 2D-центр bbox != 3D actor pivot (см. FusionConfig.anchor_offset_m).
+
     if config.anchor_offset_m is not None:
         X = X + np.asarray(config.anchor_offset_m, dtype=float).reshape(3)
-    # Сдвиг на набор видов: смещение bbox↔pivot зависит от видимых частей объекта.
+
     if config.anchor_offset_views:
         off_views = config.anchor_offset_views.get(canonical_view_key([c.name for c in cams]))
         if off_views is not None:
@@ -346,7 +346,7 @@ def _make_filter(position: np.ndarray, timestamp: float, config: FusionConfig,
         p0 = np.diag([pos_var] * 3 + [4.0 * vel_var] * 3)
     else:
         meas_var = max(config.measurement_noise ** 2, pos_var)
-        # Ошибка скорости из двух измерений: 2*meas_var/dt^2; связь Cov(pos, v) = meas_var/dt.
+
         p_vv = max(2.0 * meas_var / dt_hint ** 2, vel_var)
         p_pv = min(meas_var / dt_hint, (pos_var * p_vv) ** 0.5 * 0.9)
         p0 = np.diag([pos_var] * 3 + [p_vv] * 3)
@@ -423,8 +423,8 @@ class MultiViewTracker:
             )
         if self._last_timestamp is not None and timestamp < self._last_timestamp:
             raise ValueError("timestamp не может идти назад")
-        # Защита и от частично выполненного предыдущего шага: predict() меняет
-        # filter.t до завершения step(), поэтому проверяем и фактическое состояние.
+
+
         if any(timestamp < track.filter.t for track in self._tracks):
             raise ValueError("timestamp не может идти назад относительно состояния трека")
 
@@ -456,7 +456,7 @@ class MultiViewTracker:
             for cand in candidates
         ]
 
-        # Ассоциация кандидатов с активными треками: гейт по махаланобису.
+
         for track in self._tracks:
             track.filter.predict(timestamp)
         gate = self.config.gate_mahalanobis
@@ -478,8 +478,8 @@ class MultiViewTracker:
         for ti, ci in zip(matched_t, matched_c):
             track, cand = self._tracks[ti], candidates[ci]
             if track.pending:
-                # Второе наблюдение: скорость по первой паре точек — иначе CV-модель
-                # стартует с нулевой скоростью и отстаёт от маневрирующего объекта.
+
+
                 dtv = timestamp - track.birth_time
                 vel = (cand.position - track.birth_position) / dtv if dtv > 1e-9 else np.zeros(3)
                 track.filter = _make_filter(cand.position, timestamp, self.config,
@@ -514,8 +514,8 @@ class MultiViewTracker:
         for ti, track in enumerate(self._tracks):
             if ti not in used_t:
                 track.missing += 1
-                # Прогноз на кадре без измерения: статус PREDICTED_ONLY, чтобы
-                # прогноз не смешивался с измерениями при расчёте метрик.
+
+
                 if not track.pending:
                     predicted = np.asarray(track.filter.x, dtype=float)
                     track.points.append(
