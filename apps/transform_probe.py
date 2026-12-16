@@ -15,10 +15,10 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.stdout.reconfigure(encoding="utf-8")
 
-from multiview3d.unreal_camera import parse_camera_csv, parse_track_csv, CM_TO_M  # noqa: E402
+from multiview3d.unreal_camera import parse_camera_csv, parse_track_csv, CM_TO_M
 
 DATA = Path("scene1/zadania")
-S = np.diag([1.0, -1.0, 1.0])          # UE -> правая мировая (на пиксели не влияет)
+S = np.diag([1.0, -1.0, 1.0])
 F2M = lambda xyz: np.array(xyz) * CM_TO_M
 
 
@@ -77,7 +77,7 @@ def main() -> int:
                         cells.append(f"{u:.0f},{v:.0f}({pl[2]:.0f}m)")
                     print(f"sr={sr:+.0f} sp={sp_:+.0f} sy={sy_:+.0f} so={so_:+.0f} | {header}")
                     print(f"    " + " | ".join(cells))
-    # сырые кадры для ручной сверки
+
     out = Path("out/truck_sanity")
     out.mkdir(parents=True, exist_ok=True)
     for ci, f in probes:
