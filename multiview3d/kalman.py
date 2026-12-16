@@ -105,7 +105,7 @@ def rts_smooth(times: list[float], states: np.ndarray, covariances: np.ndarray,
         return []
     xs = [np.asarray(s, dtype=float).reshape(6) for s in states]
     ps = [np.asarray(p, dtype=float).reshape(6, 6) for p in covariances]
-    # Проход вперёд: предсказания от последнего фильтра (x_pred[i], P_pred[i], F[i]).
+
     x_pred = [None] * n
     p_pred = [None] * n
     fs: list[np.ndarray] = []
@@ -117,7 +117,7 @@ def rts_smooth(times: list[float], states: np.ndarray, covariances: np.ndarray,
         p_pred[i] = f @ ps[i - 1] @ f.T + _process_cov(dt, pos_var, vel_var)
     xs_smooth = list(xs)
     ps_smooth = list(ps)
-    # Проход назад.
+
     for i in range(n - 2, -1, -1):
         f = fs[i]
         p_pred_i = p_pred[i + 1]
