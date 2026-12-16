@@ -31,7 +31,7 @@ OUT = ROOT / "out" / "pecstorm"
 PID_FILE = OUT / "launch.pid"
 LOG_FILE = OUT / "launch.log"
 
-# команда -> (скрипт, описание)
+
 COMMANDS: dict[str, tuple[str, str]] = {
     "import-data": ("apps/import_truck_dataset.py", "инвентаризация датасета + manifest"),
     "detect": ("apps/detect_truck.py", "детекция YOLO по кадрам (CPU/GPU/ONNX-DML)"),
