@@ -21,7 +21,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.stdout.reconfigure(encoding="utf-8")
 
-from multiview3d.unreal_camera import (  # noqa: E402
+from multiview3d.unreal_camera import (
     parse_camera_csv, parse_track_csv, propose_repairs, ue_rot_to_matrix, M_S,
 )
 
@@ -76,7 +76,7 @@ def analyze_camera(name: str, parsed) -> dict:
         yaw = rots[:, 2]
         d = np.diff(yaw)
         jumps = int(np.sum(np.abs(d) > 179.0))
-        # непрерывный unwrap и шаг матрицы поворота (градусы)
+
         yaw_unwrapped = np.unwrap(np.radians(yaw))
         total = float(np.degrees(yaw_unwrapped[-1] - yaw_unwrapped[0]))
         max_step = 0.0
