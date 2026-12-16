@@ -158,8 +158,8 @@ def calibrate_intrinsics(
     views_img: list[np.ndarray],
 ) -> tuple[np.ndarray, np.ndarray, float]:
     """Внутренние параметры по набору ракурсов. Возвращает (K, dist, RMS)."""
-    # OpenCV 5 требует vector<vector<Point3f>> / vector<vector<Point2f>>;
-    # RMS в OpenCV 5 не возвращается — считаем сами по rvecs/tvecs.
+
+
     obj_f = [np.asarray(o, np.float32).reshape(-1, 3) for o in views_obj]
     img_f = [np.asarray(c, np.float32).reshape(-1, 2) for c in views_img]
     ok, K, dist, rvecs, tvecs = cv2.calibrateCamera(
@@ -462,8 +462,8 @@ def correspondence_epipolar_errors(
     """
     a = np.asarray(pixels_a, dtype=np.float64).reshape(-1, 2)
     b = np.asarray(pixels_b, dtype=np.float64).reshape(-1, 2)
-    forward = epipolar_distance_matrix(cam_a, cam_b, a, b)  # (N_a, N_b)
-    backward = epipolar_distance_matrix(cam_b, cam_a, b, a)  # (N_b, N_a)
+    forward = epipolar_distance_matrix(cam_a, cam_b, a, b)
+    backward = epipolar_distance_matrix(cam_b, cam_a, b, a)
     return forward + backward.T
 
 
