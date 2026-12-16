@@ -87,7 +87,7 @@ class TruckDataset:
     _provider: CameraStateProvider | None = field(default=None, repr=False)
     _gt: GroundTruth | None = field(default=None, repr=False)
 
-    # ---------- обнаружение файлов ----------
+
 
     @classmethod
     def discover(cls, root: str | Path = DEFAULT_ROOT,
@@ -121,7 +121,7 @@ class TruckDataset:
         ds.fps = float(next(iter(fps_set)))
         return ds
 
-    # ---------- свойства и диапазоны ----------
+
 
     @property
     def names(self) -> list[str]:
@@ -201,7 +201,7 @@ class TruckDataset:
             "gt_frames": int(gt_frames.size),
         }
 
-    # ---------- позы и GT ----------
+
 
     def calibration(self, name: str, frame: int):
         return self.provider.calibration(name, frame)
@@ -230,7 +230,7 @@ class TruckDataset:
         gt = self.ground_truth(**kwargs)
         return {int(f): np.asarray(p, dtype=float) for f, p in zip(gt.frames, gt.positions_m)}
 
-    # ---------- источники кадров ----------
+
 
     def open_sources(self, *, start: int | None = None, end: int | None = None,
                      names: list[str] | None = None) -> list["TruckVideoSource"]:
@@ -243,7 +243,7 @@ class TruckDataset:
         chosen = self.cameras if names is None else [c for c in self.cameras if c.name in names]
         return [TruckVideoSource(cam, start=start, end=end, fps=self.fps) for cam in chosen]
 
-    # ---------- manifest ----------
+
 
     def manifest(self, *, with_hashes: bool = True) -> dict:
         """Полный manifest набора: файлы, свойства, диапазоны, допущения."""
@@ -377,5 +377,5 @@ class TruckVideoSource:
             self._cap.release()
             self._closed = True
 
-    def __repr__(self) -> str:  # pragma: no cover - диагностика
+    def __repr__(self) -> str:
         return f"TruckVideoSource({self.name}, frames {self.start}..{self.end})"
