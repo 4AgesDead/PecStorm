@@ -1,35 +1,24 @@
-# Артефакты прогонов не коммитим
 out/
-# Исходники задания 2 (≈1.2 ГБ) — локально, не в git
 /scene2/
 __pycache__/
 *.pyc
-# Окружения Python не коммитим
 .venv/
 .venv-rocm/
 
-# Псевдо-разметка (тысячи JPEG) не коммитим
 datasets/truck/pseudo/
 datasets/truck/pseudo_hard/
 
-# Веса моделей (5–140 МБ) скачиваются по имени автоматически ultralytics
 yolo*.pt
 yolo*.onnx
 
-# Временные lock-файлы Office (~$...)
 ~$*
 
-# Логи обучения ultralytics
 runs/
 
-# Видео с наложением (большие MP4)
 out/truck/videos
 
-# Автоскачанные датасеты ultralytics
 datasets/coco8/
 
-# псевдо-разметка scene2 (JPEG, ~170 МБ) — не в git
 datasets/scene2_pseudo/
 
-# рабочая копия проекта для сдачи (4+ ГБ), не версионируется
 /Новая папка/
