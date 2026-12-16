@@ -207,12 +207,27 @@ def build_correspondences(
     детекции каждой камеры — режим для одного объекта в кадре при несогласованных
     2D-якорях.
     """
+    if config.association_mode not in {"epipolar", "single_target"}:
+        raise ValueError(f"неизвестный association_mode: {config.association_mode}")
+    if len(detections) != len(cameras):
+        raise ValueError(
+            f"ожидалось {len(cameras)} списков детекций, получено {len(detections)}"
+        )
+
     if config.association_mode == "single_target":
         group: dict[int, int] = {}
         for ci, dets in enumerate(detections):
             if not dets:
                 continue
-            best = max(range(len(dets)), key=lambda k: float(dets[k].score))
+            valid = [
+                (float(det.score), index)
+                for index, det in enumerate(dets)
+                if np.isfinite(det.score)
+            ]
+            if not valid:
+                continue
+            # При равных score сохраняем исходный порядок детекций.
+            _, best = max(valid, key=lambda item: (item[0], -item[1]))
             group[ci] = best
         return ([group] if group else []), []
 
@@ -379,9 +394,10 @@ class MultiViewTracker:
         self.config = config or FusionConfig()
         self._tracks: list[TrackedObject] = []
         self._next_id = 1
+        self._last_timestamp: float | None = None
 
     def set_cameras(self, cameras: list[CameraCalibration]) -> None:
-        """Обновляет позы на текущий кадр (динамическая камера, P0.5).
+        """Обновляет позы камер для текущего кадра.
 
         Порядок камер должен совпадать с ``camera_names``; вызывается конвейером
         перед каждым ``step``, если подключён ``CameraStateProvider``.
@@ -399,6 +415,19 @@ class MultiViewTracker:
         frame: int | None = None,
     ) -> FrameFusionResult:
         """Обрабатывает синхронный кадр детекций (порядок совпадает с ``cameras``)."""
+        if not np.isfinite(timestamp):
+            raise ValueError("timestamp должен быть конечным числом")
+        if len(detections) != len(self.cameras):
+            raise ValueError(
+                f"ожидалось {len(self.cameras)} списков детекций, получено {len(detections)}"
+            )
+        if self._last_timestamp is not None and timestamp < self._last_timestamp:
+            raise ValueError("timestamp не может идти назад")
+        # Защита и от частично выполненного предыдущего шага: predict() меняет
+        # filter.t до завершения step(), поэтому проверяем и фактическое состояние.
+        if any(timestamp < track.filter.t for track in self._tracks):
+            raise ValueError("timestamp не может идти назад относительно состояния трека")
+
         groups, rejected = build_correspondences(self.cameras, detections, self.config)
         candidates: list[Candidate3D] = []
         for group in groups:
@@ -486,7 +515,7 @@ class MultiViewTracker:
             if ti not in used_t:
                 track.missing += 1
                 # Прогноз на кадре без измерения: статус PREDICTED_ONLY, чтобы
-                # оценка не смешивала его с измерениями (§7.6 брифа).
+                # прогноз не смешивался с измерениями при расчёте метрик.
                 if not track.pending:
                     predicted = np.asarray(track.filter.x, dtype=float)
                     track.points.append(
@@ -538,6 +567,7 @@ class MultiViewTracker:
             self._tracks.append(track)
 
         self._tracks = [t for t in self._tracks if t.missing <= self.config.max_missing]
+        self._last_timestamp = float(timestamp)
         return FrameFusionResult(
             timestamp=timestamp,
             candidates=candidates,

@@ -11,12 +11,12 @@
 * если задан ``fps``, номер кадра считается как ``round(timestamp * fps)``;
 * если подключён ``CameraStateProvider`` (датасет «Пеленга»), позы камер
   обновляются на **каждом** кадре (динамическая cam5), а не один раз при
-  создании трекера — дефект P0.5 брифа.
+  создании трекера.
 
 История состояний/ковариаций по ``track_id`` собирается здесь и отдаётся в
 ``kalman.rts_smooth`` для сглаживания «постфактум». Кроме измеренных точек
 (``observations``) трек хранит все точки (``points``), включая прогнозы со
-статусом ``PREDICTED_ONLY`` — это нужно для coverage-метрик §7.6 брифа.
+статусом ``PREDICTED_ONLY`` — они учитываются отдельно от измерений.
 """
 
 from __future__ import annotations
@@ -67,6 +67,14 @@ class StreamConfig:
 
     @classmethod
     def from_dict(cls, d: dict[str, Any]) -> "StreamConfig":
+        if not isinstance(d, dict):
+            raise ValueError("описание потока должно быть JSON-объектом")
+
+        unknown_keys = sorted(set(d) - set(cls.__dataclass_fields__))
+        if unknown_keys:
+            names = ", ".join(unknown_keys)
+            raise ValueError(f"неизвестные параметры stream: {names}")
+
         return cls(
             kind=str(d.get("kind", "sim")),
             source=d.get("source", ""),
@@ -109,9 +117,33 @@ class PipelineConfig:
 
     @classmethod
     def from_dict(cls, d: dict[str, Any]) -> "PipelineConfig":
+        if not isinstance(d, dict):
+            raise ValueError("конфиг конвейера должен быть JSON-объектом")
+
+        allowed_keys = set(cls.__dataclass_fields__) - {"truck_dataset"}
+        allowed_keys.add("calibration")
+        unknown_keys = sorted(set(d) - allowed_keys)
+        if unknown_keys:
+            names = ", ".join(unknown_keys)
+            raise ValueError(f"неизвестные параметры pipeline: {names}")
+
+        streams_data = d.get("streams", [])
+        if not isinstance(streams_data, list):
+            raise ValueError("секция streams должна быть JSON-массивом")
+
+        fusion_data = d.get("fusion")
+        if fusion_data is None:
+            fusion_data = {}
+        if not isinstance(fusion_data, dict):
+            raise ValueError("секция fusion должна быть JSON-объектом")
+
         fusion_keys = set(FusionConfig.__dataclass_fields__)
-        fusion = FusionConfig(**{k: v for k, v in (d.get("fusion") or {}).items()
-                                 if k in fusion_keys})
+        unknown_fusion_keys = sorted(set(fusion_data) - fusion_keys)
+        if unknown_fusion_keys:
+            names = ", ".join(unknown_fusion_keys)
+            raise ValueError(f"неизвестные параметры fusion: {names}")
+
+        fusion = FusionConfig(**fusion_data)
         dataset = None
         frame_start, frame_end, fps = int(d.get("frame_start", 0)), d.get("frame_end"), d.get("fps")
         if d.get("truck"):
@@ -138,7 +170,7 @@ class PipelineConfig:
             cameras = [CameraCalibration.from_dict(c) for c in d["cameras"]]
         else:
             raise ValueError("конфиг: нужен один из truck / sim / calibration / cameras")
-        streams = [StreamConfig.from_dict(s) for s in d.get("streams", [])]
+        streams = [StreamConfig.from_dict(s) for s in streams_data]
         if dataset is not None and not streams:
             streams = [StreamConfig(kind="truck", name=n) for n in dataset.names]
         return cls(
@@ -197,7 +229,7 @@ class MultiViewPipeline:
         """Источники кадров по ``config.streams``; второй элемент — синтетика или None.
 
         ``kind=file``/``stream`` оборачиваются в ``DetectingFrameSource`` —
-        детектор реально запускается на кадрах файла (дефект P0.3 брифа).
+        детектор запускается для кадров файла и сетевого потока.
         ``kind=truck`` берёт видео из ``TruckDataset`` с номером кадра из CSV.
         """
         dataset = None

@@ -1,0 +1,2 @@
+# Dependencies for rebuilding the PPTX and standalone HTML presentation.
+python-pptx==1.0.2

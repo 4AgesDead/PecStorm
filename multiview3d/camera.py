@@ -109,19 +109,35 @@ def triangulate_rays(rays: list[np.ndarray], origins: list[np.ndarray]) -> np.nd
     Каждая лучевая точка удовлетворяет ``(I - d d^T)(X - o) = 0``; решается
     линейная система ``A X = sum((I - d_i d_i^T) o_i)``, ``A = sum(I - d_i d_i^T)``.
     """
+    if len(rays) != len(origins):
+        raise ValueError(
+            f"число лучей ({len(rays)}) не совпадает с числом центров ({len(origins)})"
+        )
+    if len(rays) < 2:
+        raise ValueError("для триангуляции нужны как минимум два луча")
+
     A = np.zeros((3, 3), dtype=float)
     b = np.zeros(3, dtype=float)
-    for o, d in zip(origins, rays):
+    for index, (o, d) in enumerate(zip(origins, rays)):
         o = np.asarray(o, dtype=float).reshape(3)
         d = np.asarray(d, dtype=float).reshape(3)
-        d = d / max(np.linalg.norm(d), 1e-12)
+        norm = float(np.linalg.norm(d))
+        if not np.isfinite(o).all() or not np.isfinite(d).all():
+            raise ValueError(f"луч {index}: координаты должны быть конечными")
+        if not np.isfinite(norm) or norm <= 1e-12:
+            raise ValueError(f"луч {index}: направление должно быть ненулевым")
+        d = d / norm
         M = np.eye(3) - np.outer(d, d)
         A += M
         b += M @ o
-    try:
-        return np.linalg.solve(A, b)
-    except np.linalg.LinAlgError:
-        return np.linalg.lstsq(A, b, rcond=None)[0]
+    eigenvalues = np.linalg.eigvalsh(A)
+    largest = float(eigenvalues[-1])
+    smallest = float(eigenvalues[0])
+    if not np.isfinite(eigenvalues).all() or largest <= 0.0:
+        raise ValueError("геометрия лучей не позволяет определить 3D-точку")
+    if smallest <= largest * 1e-12:
+        raise ValueError("лучи почти параллельны: триангуляция вырождена")
+    return np.linalg.solve(A, b)
 
 
 def refine_point(
@@ -132,8 +148,25 @@ def refine_point(
     lambda0: float = 1e-3,
 ) -> np.ndarray:
     """Уточнение 3D-точки Левенбергом–Марквардом в метрике репроекции (пиксели, с искажениями)."""
+    if len(cams) != len(pixels):
+        raise ValueError(
+            f"число камер ({len(cams)}) не совпадает с числом пикселей ({len(pixels)})"
+        )
+    if len(cams) < 2:
+        raise ValueError("для уточнения 3D-точки нужны как минимум две камеры")
+    if not isinstance(iterations, int) or iterations <= 0:
+        raise ValueError("iterations должен быть положительным целым числом")
+    if not np.isfinite(lambda0) or lambda0 <= 0.0:
+        raise ValueError("lambda0 должен быть конечным положительным числом")
+
     X = np.asarray(X0, dtype=float).reshape(3).copy()
-    lam = lambda0
+    if not np.isfinite(X).all():
+        raise ValueError("начальная 3D-точка должна содержать конечные координаты")
+    pixels = [np.asarray(px, dtype=float).reshape(2) for px in pixels]
+    if not all(np.isfinite(px).all() for px in pixels):
+        raise ValueError("координаты пикселей должны быть конечными")
+
+    lam = float(lambda0)
     prev_cost = None
 
     def uv_of(cam: CameraCalibration, Xc: np.ndarray) -> np.ndarray:
@@ -149,7 +182,11 @@ def refine_point(
             res.extend([uv[0] - px[0], uv[1] - px[1]])
         return np.array(res, dtype=float)
 
-    cost = float(np.sum(residual(X) ** 2))
+    initial_residual = residual(X)
+    cost = float(np.sum(initial_residual ** 2))
+    if not np.isfinite(cost):
+        raise ValueError("начальная точка не проецируется во все камеры")
+
     for _ in range(iterations):
         step = 1e-4
         J = np.zeros((2 * len(cams), 3), dtype=float)
@@ -163,6 +200,8 @@ def refine_point(
                 # Якобиан невязок: d(uv - px)/dX = d uv / dX.
                 J[2 * i, k] = (ud[0] - uv0[0]) / step
                 J[2 * i + 1, k] = (ud[1] - uv0[1]) / step
+        if not np.isfinite(r).all() or not np.isfinite(J).all():
+            break
         JTJ = J.T @ J
         JTr = J.T @ r
         try:
@@ -170,10 +209,7 @@ def refine_point(
         except np.linalg.LinAlgError:
             break
         Xn = X + dx
-        try:
-            cn = float(np.sum(residual(Xn) ** 2))
-        except Exception:
-            break
+        cn = float(np.sum(residual(Xn) ** 2))
         if np.isfinite(cn) and cn < cost:
             X, cost = Xn, cn
             lam = max(lam * 0.3, 1e-8)

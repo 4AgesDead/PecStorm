@@ -1,0 +1,112 @@
+name: tests
+
+on:
+  push:
+    branches: [main, refactor/senior-cleanup]
+  pull_request:
+    branches: [main]
+    paths-ignore:
+      - "ПРЕЗЕНТАЦИЯ.pptx"
+      - "presentation/презентация.html"
+
+permissions:
+  contents: read
+
+jobs:
+  unittest:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: requirements-test.txt
+      - name: Install test dependencies
+        run: python -m pip install -r requirements-test.txt
+      - name: Check dependency consistency
+        run: python -m pip check
+      - name: Compile Python sources
+        run: python -m compileall -q apps multiview3d tools pecstorm.py
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
+      - name: Run end-to-end smoke check
+        run: python tools/smoke_check.py
+
+  windows-validation:
+    runs-on: windows-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: requirements-test.txt
+      - name: Install test dependencies
+        run: python -m pip install -r requirements-test.txt
+      - name: Check dependency consistency
+        run: python -m pip check
+      - name: Compile Python sources
+        run: python -m compileall -q apps multiview3d tools pecstorm.py
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
+
+  presentation:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - name: Install presentation dependencies
+        run: python -m pip install -r requirements-presentation.txt
+      - name: Build presentation
+        run: python tools/make_presentation.py
+      - name: Upload generated presentation
+        uses: actions/upload-artifact@v4
+        with:
+          name: presentation-build
+          path: |
+            ПРЕЗЕНТАЦИЯ.pptx
+            presentation/презентация.html
+          if-no-files-found: error
+          retention-days: 7
+
+  commit-presentation:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/refactor/senior-cleanup'
+    needs: [unittest, presentation]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Check out branch
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Download generated presentation
+        uses: actions/download-artifact@v4
+        with:
+          name: presentation-build
+          path: .
+      - name: Commit generated files when presentation sources changed
+        shell: bash
+        run: |
+          if ! git diff-tree --no-commit-id --name-only -r "$GITHUB_SHA" | grep -Eq 'make_presentation.py|requirements-presentation.txt|^results/|README.md|docs/RESULTS.md|docs/SCENE2.md'; then
+            echo "No presentation source changes in this commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- "ПРЕЗЕНТАЦИЯ.pptx" "presentation/презентация.html"
+          if git diff --cached --quiet; then
+            echo "Generated presentation is already up to date."
+            exit 0
+          fi
+          git commit -m "Update generated presentation"
+          git push origin HEAD:refactor/senior-cleanup

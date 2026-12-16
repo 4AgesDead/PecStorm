@@ -63,10 +63,14 @@ def _num(cell: str, ctx: dict, invalid: list[dict]) -> float | None:
     if not cell:
         return None
     try:
-        return float(cell)
+        value = float(cell)
     except ValueError:
         invalid.append({**ctx, "raw_value": cell})
         return None
+    if not np.isfinite(value):
+        invalid.append({**ctx, "raw_value": cell})
+        return None
+    return value
 
 
 _SENSOR_RE = re.compile(r"([\d.,]+)\*([\d.,]+)мм")
@@ -86,15 +90,29 @@ def parse_camera_csv(path: str | Path) -> ParsedCsv:
         cells = line.split(";")
         first = cells[0].strip()
         if first == "Frame":
-            try:
-                focal_mm = float(cells[-1].strip())
-            except (ValueError, IndexError):
+            raw_focal = cells[-1].strip() if cells else ""
+            focal_mm = _num(
+                raw_focal,
+                {"line": i + 1, "column": "Focal length"},
+                invalid,
+            )
+            if focal_mm is not None and focal_mm <= 0.0:
+                invalid.append({"line": i + 1, "column": "Focal length",
+                                "raw_value": raw_focal})
                 focal_mm = None
             continue
         m = _SENSOR_RE.search(line)
         if m:
-            sensor_mm = (float(m.group(1).replace(",", ".")),
-                         float(m.group(2).replace(",", ".")))
+            raw_sensor = m.group(0)
+            try:
+                sensor_w = float(m.group(1).replace(",", "."))
+                sensor_h = float(m.group(2).replace(",", "."))
+                if not np.isfinite([sensor_w, sensor_h]).all() or min(sensor_w, sensor_h) <= 0.0:
+                    raise ValueError("sensor dimensions must be finite and positive")
+                sensor_mm = (sensor_w, sensor_h)
+            except ValueError:
+                invalid.append({"line": i + 1, "column": "sensor_mm",
+                                "raw_value": raw_sensor})
         if first == "матрица" or not first.isdigit():
             continue
         frame = int(first)
@@ -193,8 +211,15 @@ def build_intrinsics(focal_mm: float, sensor_mm: tuple[float, float],
 
     Исходные допущения: весь сенсор без crop/overscan, дисторсия нулевая.
     """
-    fx = focal_mm * width / sensor_mm[0]
-    fy = focal_mm * height / sensor_mm[1]
+    if not np.isfinite(focal_mm) or focal_mm <= 0.0:
+        raise ValueError("focal_mm должен быть конечным положительным числом")
+    sensor = np.asarray(sensor_mm, dtype=float).reshape(-1)
+    if sensor.size != 2 or not np.isfinite(sensor).all() or np.any(sensor <= 0.0):
+        raise ValueError("размер сенсора должен содержать два конечных положительных значения")
+    if width <= 0 or height <= 0:
+        raise ValueError("размер изображения должен быть положительным")
+    fx = focal_mm * width / sensor[0]
+    fy = focal_mm * height / sensor[1]
     return np.array([[fx, 0.0, width / 2.0],
                      [0.0, fy, height / 2.0],
                      [0.0, 0.0, 1.0]])
@@ -244,13 +269,51 @@ def load_ground_truth(path: str | Path, repairs_path: str | Path | None = None,
     accept_from_file = False
     if repairs_path is not None and Path(repairs_path).exists():
         doc = json.loads(Path(repairs_path).read_text(encoding="utf-8"))
-        accept_from_file = bool(doc.get("accept_unverified", False))
-        for rec in doc.get("repairs", []):
-            repairs[(int(rec["frame"]), rec["column"])] = rec
+        if not isinstance(doc, dict):
+            raise ValueError("sidecar repairs должен быть JSON-объектом")
+        accept_from_file = doc.get("accept_unverified", False)
+        if type(accept_from_file) is not bool:
+            raise ValueError("accept_unverified в sidecar должен быть boolean")
+        records = doc.get("repairs", [])
+        if not isinstance(records, list):
+            raise ValueError("поле repairs в sidecar должно быть массивом")
+
+        allowed_columns = {"Loc_X", "Loc_Y", "Loc_Z"}
+        for index, rec in enumerate(records):
+            if not isinstance(rec, dict):
+                raise ValueError(f"repairs[{index}] должен быть JSON-объектом")
+            frame = rec.get("frame")
+            column = rec.get("column")
+            if isinstance(frame, bool) or not isinstance(frame, int):
+                raise ValueError(f"repairs[{index}].frame должен быть целым числом")
+            if not isinstance(column, str) or column not in allowed_columns:
+                raise ValueError(f"repairs[{index}].column должен быть Loc_X, Loc_Y или Loc_Z")
+            raw_value = rec.get("source_raw_value")
+            if not isinstance(raw_value, str):
+                raise ValueError(f"repairs[{index}].source_raw_value должен быть строкой")
+            proposed = rec.get("proposed_value")
+            if isinstance(proposed, bool):
+                raise ValueError(f"repairs[{index}].proposed_value должен быть числом")
+            try:
+                proposed = float(proposed)
+            except (TypeError, ValueError):
+                raise ValueError(f"repairs[{index}].proposed_value должен быть числом") from None
+            if not np.isfinite(proposed):
+                raise ValueError(f"repairs[{index}].proposed_value должен быть конечным числом")
+            verified = rec.get("verified_by_organizer", False)
+            if type(verified) is not bool:
+                raise ValueError(
+                    f"repairs[{index}].verified_by_organizer должен быть boolean"
+                )
+            key = (frame, column)
+            if key in repairs:
+                raise ValueError(f"дублирующаяся запись sidecar для frame={frame}, column={column}")
+            repairs[key] = {**rec, "proposed_value": proposed}
+
+    if accept_unverified is not None and type(accept_unverified) is not bool:
+        raise ValueError("accept_unverified должен быть boolean или None")
     if accept_unverified is None:
         accept_unverified = accept_from_file
-    else:
-        accept_unverified = bool(accept_unverified)
     invalid = list(parsed.invalid_cells)
     repaired: list[int] = []
     for cell in invalid:
@@ -263,6 +326,12 @@ def load_ground_truth(path: str | Path, repairs_path: str | Path | None = None,
                     f"raw={cell['raw_value']!r}; repairs не заданы (strict=True)"
                 )
             continue
+        if rec["source_raw_value"] != cell["raw_value"]:
+            raise ValueError(
+                f"sidecar не соответствует исходной ячейке: frame={cell['frame']} "
+                f"column={cell['column']} expected={cell['raw_value']!r} "
+                f"got={rec['source_raw_value']!r}"
+            )
         if not rec.get("verified_by_organizer", False) and not accept_unverified:
             if strict:
                 raise ValueError(

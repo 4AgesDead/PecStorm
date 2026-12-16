@@ -6,7 +6,7 @@
    `bearing(камера→объект) − heading(объект)`; курс — из GT-скорости.
 3. По каждому набору видов (n ≥ min-observations) фитится ряд Фурье до 2-й
    гармоники.
-4. Честные проверки: holdout 700..1000 и parity (чётные → нечётные кадры).
+4. Проверка переноса: holdout 700..1000 и parity (чётные → нечётные кадры).
 
 Запуск:
     python tools/anchor_fit_azimuth.py --detections out/truck/detections_ens.csv `

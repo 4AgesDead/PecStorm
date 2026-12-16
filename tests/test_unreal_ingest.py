@@ -1,4 +1,4 @@
-"""Тесты ingestion датасета «Пеленга» (§7.1 брифа) и геометрии камер.
+"""Тесты импорта датасета «Пеленга» и преобразования координат камер.
 
 Проверяется:
 1. парсинг camera CSV (CP1251, ';', строки метаданных, номера кадров);
@@ -23,6 +23,7 @@ import numpy as np
 
 from multiview3d.camera import project_point
 from multiview3d.truck_dataset import TruckDataset
+from multiview3d.camera_provider import CameraSpec, CameraStateProvider
 from multiview3d.unreal_camera import (
     build_extrinsics,
     build_intrinsics,
@@ -58,7 +59,7 @@ def write_cp1251(path: Path, text: str) -> Path:
 
 
 class TestCameraCsvParse(unittest.TestCase):
-    """§7.1 п.1: CP1251, ';', метаданные, номера кадров."""
+    """Проверка кодировки CP1251, разделителя, метаданных и номеров кадров."""
 
     def test_parse_synthetic(self):
         with tempfile.TemporaryDirectory() as td:
@@ -79,6 +80,33 @@ class TestCameraCsvParse(unittest.TestCase):
         self.assertEqual(parsed.rows[0].frame, 0)
         self.assertEqual(parsed.invalid_cells, [])
 
+    def test_non_finite_camera_fields_are_reported(self):
+        text = (
+            "Frame;Loc_X;Loc_Y;Loc_Z;Rot_Roll;Rot_Pitch;Rot_Yaw;;;Focal length;nan\n"
+            "0;nan;200;300;0;0;0;;;;\n"
+        )
+        with tempfile.TemporaryDirectory() as td:
+            p = write_cp1251(Path(td) / "cam.csv", text)
+            parsed = parse_camera_csv(p)
+        self.assertEqual(parsed.rows, [])
+        self.assertIsNone(parsed.focal_mm)
+        invalid = {(cell["column"], cell["raw_value"]) for cell in parsed.invalid_cells}
+        self.assertIn(("Focal length", "nan"), invalid)
+        self.assertIn((0, "nan"), invalid)
+
+    def test_invalid_sensor_dimensions_are_reported(self):
+        text = (
+            "Frame;Loc_X;Loc_Y;Loc_Z;Rot_Roll;Rot_Pitch;Rot_Yaw;;;Focal length;20\n"
+            "матрица;0*13,365мм\n"
+            "0;100;200;300;0;0;0;;;;\n"
+        )
+        with tempfile.TemporaryDirectory() as td:
+            p = write_cp1251(Path(td) / "cam.csv", text)
+            parsed = parse_camera_csv(p)
+        self.assertIsNone(parsed.sensor_mm)
+        self.assertTrue(any(cell["column"] == "sensor_mm"
+                            for cell in parsed.invalid_cells))
+
     def test_metadata_rows_not_frames(self):
         parsed = parse_camera_csv(CAM1_CSV)
         frames = [r.frame for r in parsed.rows]
@@ -87,7 +115,7 @@ class TestCameraCsvParse(unittest.TestCase):
 
 
 class TestGtInvalidCells(unittest.TestCase):
-    """§7.1 п.2: битые ячейки обнаруживаются, а не конвертируются молча."""
+    """Повреждённые ячейки обнаруживаются и не преобразуются автоматически."""
 
     def test_invalid_cells_detected(self):
         parsed = parse_track_csv(GT_CSV)
@@ -119,7 +147,7 @@ class TestGtInvalidCells(unittest.TestCase):
 
 
 class TestGtOverrideAudit(unittest.TestCase):
-    """§7.1 п.3: sidecar-репар явно маркирован и не меняет исходный файл."""
+    """Файл исправлений явно маркируется и не изменяет исходные данные."""
 
     def test_sidecar_does_not_modify_source(self):
         gt_text = ("Frame;Loc_X;Loc_Y;Loc_Z\n"
@@ -150,8 +178,113 @@ class TestGtOverrideAudit(unittest.TestCase):
         self.assertAlmostEqual(accepted.positions_m[idx][0], 0.0813, places=6)
 
 
+    def _write_repair_case(self, directory: str, document: dict) -> tuple[Path, Path]:
+        source = write_cp1251(
+            Path(directory) / "gt.csv",
+            "Frame;Loc_X;Loc_Y;Loc_Z\n0;авг.13;50.0;100.0\n",
+        )
+        sidecar = Path(directory) / "repairs.json"
+        sidecar.write_text(json.dumps(document), encoding="utf-8")
+        return source, sidecar
+
+    def test_sidecar_accept_unverified_must_be_boolean(self):
+        with tempfile.TemporaryDirectory() as td:
+            source, sidecar = self._write_repair_case(
+                td, {"accept_unverified": "false", "repairs": []}
+            )
+            with self.assertRaisesRegex(ValueError, "accept_unverified"):
+                load_ground_truth(source, repairs_path=sidecar)
+
+    def test_sidecar_verified_flag_must_be_boolean(self):
+        record = {"frame": 0, "column": "Loc_X", "source_raw_value": "авг.13",
+                  "proposed_value": 8.13, "verified_by_organizer": "false"}
+        with tempfile.TemporaryDirectory() as td:
+            source, sidecar = self._write_repair_case(td, {"repairs": [record]})
+            with self.assertRaisesRegex(ValueError, "verified_by_organizer"):
+                load_ground_truth(source, repairs_path=sidecar, accept_unverified=True)
+
+    def test_sidecar_proposed_value_must_be_finite(self):
+        record = {"frame": 0, "column": "Loc_X", "source_raw_value": "авг.13",
+                  "proposed_value": float("nan"), "verified_by_organizer": False}
+        with tempfile.TemporaryDirectory() as td:
+            source, sidecar = self._write_repair_case(td, {"repairs": [record]})
+            with self.assertRaisesRegex(ValueError, "конечным числом"):
+                load_ground_truth(source, repairs_path=sidecar, accept_unverified=True)
+
+    def test_sidecar_rejects_stale_source_value(self):
+        record = {"frame": 0, "column": "Loc_X", "source_raw_value": "июл.25",
+                  "proposed_value": 8.13, "verified_by_organizer": False}
+        with tempfile.TemporaryDirectory() as td:
+            source, sidecar = self._write_repair_case(td, {"repairs": [record]})
+            with self.assertRaisesRegex(ValueError, "не соответствует исходной ячейке"):
+                load_ground_truth(source, repairs_path=sidecar, accept_unverified=True)
+
+    def test_sidecar_rejects_duplicate_repair_keys(self):
+        record = {"frame": 0, "column": "Loc_X", "source_raw_value": "авг.13",
+                  "proposed_value": 8.13, "verified_by_organizer": False}
+        with tempfile.TemporaryDirectory() as td:
+            source, sidecar = self._write_repair_case(td, {"repairs": [record, record]})
+            with self.assertRaisesRegex(ValueError, "дублирующаяся запись"):
+                load_ground_truth(source, repairs_path=sidecar)
+
+    def test_explicit_accept_unverified_must_be_boolean(self):
+        with tempfile.TemporaryDirectory() as td:
+            source, sidecar = self._write_repair_case(td, {"repairs": []})
+            with self.assertRaisesRegex(ValueError, "accept_unverified должен быть boolean"):
+                load_ground_truth(source, repairs_path=sidecar, accept_unverified="false")
+
+
+class TestCameraStateProviderValidation(unittest.TestCase):
+    def _camera_csv(self, directory: str, body: str = CAMERA_ROWS) -> Path:
+        path = Path(directory) / "camera.csv"
+        write_cp1251(path, CAMERA_HEADER + body)
+        return path
+
+    def test_duplicate_camera_names_are_rejected(self):
+        with tempfile.TemporaryDirectory() as td:
+            path = self._camera_csv(td)
+            specs = [CameraSpec("cam1", str(path), 1920, 1080),
+                     CameraSpec("cam1", str(path), 1920, 1080)]
+            with self.assertRaisesRegex(ValueError, "дублирующееся имя"):
+                CameraStateProvider(specs)
+
+    def test_camera_with_no_pose_rows_is_rejected(self):
+        with tempfile.TemporaryDirectory() as td:
+            path = self._camera_csv(td, body="матрица;23,76*13,365мм\n")
+            with self.assertRaisesRegex(ValueError, "нет строк с позами"):
+                CameraStateProvider([CameraSpec("cam1", str(path), 1920, 1080)])
+
+    def test_camera_with_invalid_pose_cells_is_rejected(self):
+        body = "матрица;23,76*13,365мм\n0;nan;200;300;0;0;0;;;;\n"
+        with tempfile.TemporaryDirectory() as td:
+            path = self._camera_csv(td, body=body)
+            with self.assertRaisesRegex(ValueError, "некорректные ячейки"):
+                CameraStateProvider([CameraSpec("cam1", str(path), 1920, 1080)])
+
+    def test_duplicate_frame_numbers_are_rejected(self):
+        body = (
+            "матрица;23,76*13,365мм\n"
+            "0;100;200;300;0;0;0;;;;\n"
+            "0;101;200;300;0;0;0;;;;\n"
+        )
+        with tempfile.TemporaryDirectory() as td:
+            path = self._camera_csv(td, body=body)
+            with self.assertRaisesRegex(ValueError, "повторяющиеся номера кадров"):
+                CameraStateProvider([CameraSpec("cam1", str(path), 1920, 1080)])
+
+    def test_negative_camera_dimensions_are_rejected(self):
+        with tempfile.TemporaryDirectory() as td:
+            path = self._camera_csv(td)
+            with self.assertRaisesRegex(ValueError, "не могут быть отрицательными"):
+                CameraStateProvider([CameraSpec("cam1", str(path), -1, 1080)])
+
+    def test_invalid_fallback_image_size_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "image_size_fallback"):
+            CameraStateProvider([], image_size_fallback=(0, 1080))
+
+
 class TestCameraUnits(unittest.TestCase):
-    """§7.1 п.4: мир и трансляция в одних единицах (метры)."""
+    """Координаты мира и вектор переноса используют одинаковые единицы (метры)."""
 
     def test_world_and_translation_meters(self):
         parsed = parse_camera_csv(CAM1_CSV)
@@ -164,6 +297,17 @@ class TestCameraUnits(unittest.TestCase):
         np.testing.assert_allclose(center * 100.0, np.array(row.loc) * np.array([1, -1, 1]))
         self.assertLess(np.linalg.norm(center), 10_000.0)
 
+    def test_intrinsics_reject_invalid_focal_sensor_and_image_size(self):
+        for focal, sensor, width, height in (
+            (0.0, (23.76, 13.365), 1920, 1080),
+            (20.0, (0.0, 13.365), 1920, 1080),
+            (20.0, (23.76, float("inf")), 1920, 1080),
+            (20.0, (23.76, 13.365), 0, 1080),
+        ):
+            with self.subTest(focal=focal, sensor=sensor, width=width):
+                with self.assertRaises(ValueError):
+                    build_intrinsics(focal, sensor, width, height)
+
     def test_intrinsics_scale_with_resolution(self):
         K = build_intrinsics(20.0, (23.76, 13.365), 1920, 1080)
         self.assertAlmostEqual(K[0, 0], 20.0 * 1920 / 23.76)
@@ -175,7 +319,7 @@ class TestCameraUnits(unittest.TestCase):
 
 
 class TestUnrealToOpenCvAxes(unittest.TestCase):
-    """§7.1 п.5: известные точки/направления переводятся правильно."""
+    """Проверка преобразования известных точек и направлений."""
 
     def _cam(self):
         parsed = parse_camera_csv(CAM1_CSV)
@@ -243,7 +387,7 @@ class TestCameraConvention(unittest.TestCase):
 
 
 class TestStaticCameraPose(unittest.TestCase):
-    """§7.1 п.6: камеры 1–4 статичны по всей записи."""
+    """Камеры 1–4 сохраняют положение на протяжении записи."""
 
     @classmethod
     def setUpClass(cls):
@@ -266,7 +410,7 @@ class TestStaticCameraPose(unittest.TestCase):
 
 
 class TestCamera5YawUnwrap(unittest.TestCase):
-    """§7.1 п.7: нет скачка 360° — матрица поворота непрерывна."""
+    """Проверка непрерывности матрицы поворота при переходе через 360°."""
 
     def test_rotation_continuity(self):
         parsed = parse_camera_csv(CAM5_CSV)
@@ -291,7 +435,7 @@ class TestCamera5YawUnwrap(unittest.TestCase):
 
 
 class TestVideoFrameAlignment(unittest.TestCase):
-    """§7.1 п.8: выравнивание по номеру кадра; PTS контейнером не отдаётся."""
+    """Проверка выравнивания по номеру кадра, когда контейнер не предоставляет PTS."""
 
     @classmethod
     def setUpClass(cls):
@@ -342,7 +486,7 @@ class TestVideoFrameAlignment(unittest.TestCase):
 
 
 class TestFrameCountMismatch(unittest.TestCase):
-    """§7.1 п.9: общая область 0..1000, лишняя строка CSV 1001 не даёт off-by-one."""
+    """Общая область кадров — 0..1000; лишняя строка CSV 1001 не вызывает off-by-one."""
 
     @classmethod
     def setUpClass(cls):

@@ -72,7 +72,7 @@ def main(argv: list[str] | None = None) -> int:
             try:
                 import onnxruntime as ort
                 avail = ort.get_available_providers()
-            except Exception:
+            except ImportError:
                 avail = []
             providers = (["DmlExecutionProvider", "CPUExecutionProvider"]
                          if "DmlExecutionProvider" in avail

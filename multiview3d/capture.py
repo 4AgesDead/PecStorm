@@ -5,8 +5,8 @@
   поэтому очередь не растёт при просадках);
 - кадры разных камер на одном шаге конвейера берутся по ближайшему таймкоду
   с допуском ``align_tolerance``; кадры старше допуска считаются потерянными;
-- целевая частота(converge_to_fps) ограничивает темп, чтобы детектор и
-  триангуляция не работали быстрее, чем приходят камеры.
+- частота обработки определяется источниками кадров и вызывающим циклом;
+  синхронизатор отбрасывает кадры, вышедшие за временной допуск.
 """
 
 from __future__ import annotations
@@ -63,6 +63,8 @@ class LatestFrameBuffer:
     """
 
     def __init__(self, maxlen: int = 2) -> None:
+        if isinstance(maxlen, bool) or not isinstance(maxlen, int) or maxlen < 1:
+            raise ValueError("maxlen должен быть положительным целым числом")
         self._q: queue.Queue = queue.Queue(maxsize=maxlen)
         self._lock = threading.Lock()
 
@@ -101,12 +103,22 @@ class OpenCvFrameSource:
 
     def __init__(self, source: str | int, *, size: tuple[int, int] | None = None,
                  fps_fallback: float = 30.0) -> None:
+        if not np.isfinite(fps_fallback) or fps_fallback <= 0.0:
+            raise ValueError("fps_fallback должен быть конечным положительным числом")
+        if size is not None and (
+            len(size) != 2
+            or any(isinstance(v, bool) or not isinstance(v, int) or v <= 0 for v in size)
+        ):
+            raise ValueError("size должен содержать две положительные целые размерности")
+
         self.source = source
         self.size = size
         self._cap = cv2.VideoCapture(source)
         if not self._cap.isOpened():
+            self._cap.release()
             raise RuntimeError(f"не удалось открыть источник: {source}")
-        self.fps = float(self._cap.get(cv2.CAP_PROP_FPS) or fps_fallback)
+        fps = float(self._cap.get(cv2.CAP_PROP_FPS))
+        self.fps = fps if np.isfinite(fps) and fps > 0.0 else float(fps_fallback)
         self._index = 0
 
     @property
@@ -147,7 +159,7 @@ class FrameReader:
             t0 = time.perf_counter()
             try:
                 item = self.source.read()
-            except Exception:
+            except (cv2.error, OSError, RuntimeError):
                 item = None
             if item is None:
                 self.stats.frames_dropped += 1
@@ -188,12 +200,22 @@ class FrameReader:
 
 def build_readers(sources: Sequence[FrameSource], names: Sequence[str] | None = None) -> list[FrameReader]:
     """Создаёт и запускает читатели по списку источников (имена — ``src.name`` или ``cam{i}``)."""
-    readers = []
-    for i, src in enumerate(sources):
-        name = names[i] if names is not None else (getattr(src, "name", None) or f"cam{i}")
-        readers.append(FrameReader(src, name=str(name)))
-    for r in readers:
-        r.start()
+    if names is not None and len(names) != len(sources):
+        raise ValueError(
+            f"число имён ({len(names)}) не совпадает с числом источников ({len(sources)})"
+        )
+    resolved_names = [
+        str(names[i] if names is not None else (getattr(src, "name", None) or f"cam{i}")).strip()
+        for i, src in enumerate(sources)
+    ]
+    if any(not name for name in resolved_names):
+        raise ValueError("имена источников не могут быть пустыми")
+    if len(set(resolved_names)) != len(resolved_names):
+        raise ValueError("имена источников должны быть уникальными")
+
+    readers = [FrameReader(src, name=name) for src, name in zip(sources, resolved_names)]
+    for reader in readers:
+        reader.start()
     return readers
 
 
@@ -209,8 +231,20 @@ def read_aligned(readers: Sequence[FrameReader], *, align_tolerance: float = 0.0
     камер, иначе None. ``allow_partial=True`` — достаточно ``min_cameras``
     (по умолчанию 1): кадры камер, отставших сильнее ``align_tolerance``,
     отбрасываются, остальные идут в результат. Так поддерживается частичная
-    доступность камер (P1.1 брифа): объект может быть виден не всеми видами.
+    доступность камер: объект может быть виден не всеми камерами.
     """
+    if not np.isfinite(align_tolerance) or align_tolerance < 0.0:
+        raise ValueError("align_tolerance должен быть конечным неотрицательным числом")
+    if not np.isfinite(timeout) or timeout < 0.0:
+        raise ValueError("timeout должен быть конечным неотрицательным числом")
+    names = [r.name for r in readers]
+    if len(set(names)) != len(names):
+        raise ValueError("имена читателей должны быть уникальными")
+    if allow_partial:
+        required = 1 if min_cameras is None else min_cameras
+        if not isinstance(required, int) or required < 1 or required > len(readers):
+            raise ValueError("min_cameras должен быть целым числом в диапазоне [1, число читателей]")
+
     frames: dict[str, tuple] = {}
     best_stamp = None
     for r in readers:
@@ -222,7 +256,7 @@ def read_aligned(readers: Sequence[FrameReader], *, align_tolerance: float = 0.0
     if best_stamp is None:
         return None
     aligned = {k: v for k, v in frames.items() if abs(v[0] - best_stamp) <= align_tolerance}
-    need = len(readers) if not allow_partial else int(min_cameras or 1)
+    need = len(readers) if not allow_partial else (1 if min_cameras is None else min_cameras)
     if len(aligned) < need:
         for r in readers:
             if r.name not in aligned:
@@ -241,6 +275,15 @@ def read_all_offline(sources: Sequence[FrameSource], *, align_tolerance: float =
     пропуска). Завершается, когда любой источник вернул None или выдано
     ``max_frames`` кадров.
     """
+    if not sources:
+        return
+    if not np.isfinite(align_tolerance) or align_tolerance < 0.0:
+        raise ValueError("align_tolerance должен быть конечным неотрицательным числом")
+    if max_frames is not None and (not isinstance(max_frames, int) or max_frames < 0):
+        raise ValueError("max_frames должен быть неотрицательным целым числом или None")
+    if not isinstance(max_skip, int) or max_skip < 0:
+        raise ValueError("max_skip должен быть неотрицательным целым числом")
+
     emitted = 0
     skipped = 0
     while max_frames is None or emitted < max_frames:
@@ -250,7 +293,9 @@ def read_all_offline(sources: Sequence[FrameSource], *, align_tolerance: float =
             if item is None:
                 return
             items.append(item)
-        stamps = [it[0] for it in items]
+        stamps = [float(it[0]) for it in items]
+        if not np.isfinite(stamps).all():
+            raise ValueError("таймкоды кадров должны быть конечными числами")
         if max(stamps) - min(stamps) > align_tolerance:
             skipped += 1
             if skipped > max_skip:

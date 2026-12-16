@@ -6,15 +6,12 @@ import pecstorm
 
 
 class TestPecstormCLI(unittest.TestCase):
-    def test_commands_declared(self):
-        for name in ("detect", "reconstruct", "evaluate", "train", "charts",
-                     "merge", "labels", "video", "dashboard-video",
-                     "dashboard-report", "coords-table", "plot-gt", "report",
-                     "status"):
-            self.assertIn(name, pecstorm.COMMANDS)
-            script = pecstorm.COMMANDS[name][0]
-            if script:
-                self.assertTrue((pecstorm.ROOT / script).exists(), script)
+    def test_every_declared_command_has_a_valid_target(self):
+        for name, (script, description) in pecstorm.COMMANDS.items():
+            with self.subTest(command=name):
+                self.assertTrue(description.strip())
+                if script:
+                    self.assertTrue((pecstorm.ROOT / script).is_file(), script)
 
     def test_parser_passes_flags_to_stage(self):
         ap = pecstorm.build_parser()
@@ -40,6 +37,25 @@ class TestPecstormCLI(unittest.TestCase):
         out = buf.getvalue()
         self.assertIn("pecstorm", out)
         self.assertIn("launch", out)
+
+
+    def test_pid_alive_matches_the_complete_pid(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        output = '"python.exe","1234","Console","1","12,000 K"'
+        with patch("pecstorm.subprocess.run", return_value=SimpleNamespace(stdout=output)):
+            self.assertFalse(pecstorm.pid_alive(12))
+            self.assertTrue(pecstorm.pid_alive(1234))
+
+    def test_pid_alive_rejects_non_positive_pid_without_process_lookup(self):
+        from unittest.mock import patch
+
+        with patch("pecstorm.subprocess.run") as run:
+            self.assertFalse(pecstorm.pid_alive(0))
+            self.assertFalse(pecstorm.pid_alive(-1))
+            run.assert_not_called()
+
 
 
 if __name__ == "__main__":

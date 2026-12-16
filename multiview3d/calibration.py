@@ -1,15 +1,16 @@
-"""Калибрация камер: внутренние параметры и внешние параметры в общей системе координат.
+"""Калибровка камер: внутренние параметры и внешние параметры в общей системе координат.
 
 Используется открытая модель камеры OpenCV:
 
     K = [[fx, 0, cx], [0, fy, cy], [0, 0, 1]],  dist = [k1, k2, p1, p2, k3]
 
-Внешние параметрыcamera = (R, t): X_cam = R @ X_world + t.
+Внешние параметры камеры: X_cam = R @ X_world + t, где R — матрица
+поворота, а t — вектор переноса.
 
-Практический приём для нескольких камер: все ракурсы калибровочного
-(шахматного или кругового) полигонаSolution решаются в одной и той же системе
-координат полигона (её центр - начало координат, плоскость полигона z = 0).
-Тогда внешние параметры всех камер автоматически согласованы между собой.
+При калибровке нескольких камер все ракурсы одной мишени (шахматной доски
+или круговой сетки) задаются в общей системе координат. Центр мишени принимается
+за начало координат, а её плоскость — за плоскость z = 0. Поэтому внешние
+параметры всех камер выражены в одной системе координат.
 """
 
 from __future__ import annotations
@@ -45,7 +46,7 @@ def rot_to_vector(R: np.ndarray) -> np.ndarray:
 
 
 def _rot_translation_to_vector(R: np.ndarray, t: np.ndarray) -> np.ndarray:
-    """Параметры внешних параметров [rvec | t] (6,) для bандл-аджастмента."""
+    """Параметры внешних параметров [rvec | t] (6,) для bundle adjustment."""
     return np.concatenate([rot_to_vector(R), np.asarray(t, dtype=np.float64).reshape(3)])
 
 
@@ -56,7 +57,17 @@ def board_object_points(
 
     pattern - число внутренних углов по (ширине, высоте).
     """
+    if len(pattern) != 2:
+        raise ValueError("pattern должен содержать число столбцов и строк")
     cols, rows = pattern
+    if (isinstance(cols, bool) or isinstance(rows, bool)
+            or not isinstance(cols, int) or not isinstance(rows, int)
+            or cols < 2 or rows < 2):
+        raise ValueError("pattern должен содержать целые размеры не меньше 2")
+    if not np.isfinite(square_size_mm) or square_size_mm <= 0.0:
+        raise ValueError("square_size_mm должен быть конечным положительным числом")
+    if kind not in {"chessboard", "circles"}:
+        raise ValueError(f"неизвестный тип полигона: {kind}")
     obj = np.zeros((rows * cols, 3), dtype=np.float64)
     for i in range(rows):
         for j in range(cols):
@@ -98,7 +109,16 @@ def collect_views(
 ) -> tuple[list[np.ndarray], list[np.ndarray], list[str]]:
     """Собирает ракурсы: (объектные точки, пиксельные точки, имена кадров)."""
     paths = list(image_paths)
-    is_paths = isinstance(paths[0], (str, Path))
+    if not paths:
+        raise ValueError("для калибровки нужен хотя бы один кадр")
+    path_flags = [isinstance(item, (str, Path)) for item in paths]
+    image_flags = [isinstance(item, np.ndarray) for item in paths]
+    if not (all(path_flags) or all(image_flags)):
+        raise TypeError("image_paths должен содержать только пути или только numpy-кадры")
+    if not np.isfinite(min_board_pixels) or min_board_pixels < 0:
+        raise ValueError("min_board_pixels должен быть конечным неотрицательным числом")
+    board_object_points(pattern, 1.0, kind)
+    is_paths = all(path_flags)
     views_img: list[np.ndarray] = []
     views_obj: list[np.ndarray] = []
     used: list[str] = []
@@ -198,6 +218,12 @@ def calibrate_camera_from_images(
     ``square_size_mm`` — сторона клетки полигона в миллиметрах; мир при этом
     переводится в метры (``t`` в метрах, ``unit == 1.0``).
     """
+    if not isinstance(name, str) or not name.strip():
+        raise ValueError("имя камеры не может быть пустым")
+    if not np.isfinite(square_size_mm) or square_size_mm <= 0.0:
+        raise ValueError("square_size_mm должен быть конечным положительным числом")
+    if not image_paths:
+        raise ValueError("для калибровки нужен хотя бы один кадр")
     views_obj, views_img, used = collect_views(image_paths, pattern, kind)
     size = _image_size(image_paths[0])
     obj = [o * (square_size_mm * 0.001) for o in views_obj]
@@ -240,6 +266,8 @@ def solve_extrinsics_from_points(
     points_2d = np.asarray(points_2d, dtype=np.float64).reshape(-1, 2)
     if points_3d.shape != points_2d.shape[:1] + (3,) or len(points_3d) < 4:
         raise ValueError("нужно не менее 4 соответствий 3D-точка <-> пиксель")
+    if not np.isfinite(points_3d).all() or not np.isfinite(points_2d).all():
+        raise ValueError("точки калибровки должны содержать только конечные координаты")
     ok, rvec, tvec = cv2.solvePnP(
         points_3d, points_2d, camera.K, camera.dist, flags=cv2.SOLVEPNP_ITERATIVE
     )
@@ -308,13 +336,43 @@ def bundle_adjust(
     """
     from scipy.optimize import least_squares
 
-    observations = list(observations)
-    pts = np.asarray(points_3d, dtype=np.float64).reshape(-1, 3).copy()
-    pixels = np.asarray(observed_pixels, dtype=np.float64).reshape(-1, 2)
-    cams = [copy.deepcopy(c) for c in cameras]
+    if not cameras:
+        raise ValueError("для bundle adjustment нужна хотя бы одна камера")
+    if not isinstance(adjust_intrinsics, bool):
+        raise TypeError("adjust_intrinsics должен быть bool")
 
+    observations = list(observations)
+    if not observations:
+        raise ValueError("для bundle adjustment нужны наблюдения")
+
+    pts = np.asarray(points_3d, dtype=np.float64)
+    if pts.ndim != 2 or pts.shape[1] != 3 or pts.shape[0] == 0:
+        raise ValueError("points_3d должен иметь форму (N, 3), где N > 0")
+    pts = pts.copy()
+
+    pixels = np.asarray(observed_pixels, dtype=np.float64)
+    if pixels.shape != (len(observations), 2):
+        raise ValueError("observed_pixels должен иметь форму (число наблюдений, 2)")
+
+    obs = np.asarray(observations)
+    if obs.shape != (len(observations), 2) or not np.issubdtype(obs.dtype, np.integer):
+        raise TypeError("observations должен содержать пары целых индексов (камера, точка)")
+    cam_idx, pt_idx = obs.T.astype(np.int64, copy=False)
+
+    if np.any(cam_idx < 0) or np.any(cam_idx >= len(cameras)):
+        raise ValueError("индекс камеры в observations вне допустимого диапазона")
+    if np.any(pt_idx < 0) or np.any(pt_idx >= len(pts)):
+        raise ValueError("индекс 3D-точки в observations вне допустимого диапазона")
+    if not np.isfinite(pts).all() or not np.isfinite(pixels).all():
+        raise ValueError("points_3d и observed_pixels должны содержать только конечные значения")
+
+    cams = [copy.deepcopy(c) for c in cameras]
     n_cam = len(cams)
     n_point = pts.shape[0]
+    if np.unique(cam_idx).size != n_cam:
+        raise ValueError("каждая камера должна иметь хотя бы одно наблюдение")
+    if np.unique(pt_idx).size != n_point:
+        raise ValueError("каждая 3D-точка должна иметь хотя бы одно наблюдение")
     n_ext = 6 * n_cam
     int_per_cam = 4 if adjust_intrinsics else 0
     n_int = int_per_cam * n_cam
@@ -365,9 +423,6 @@ def bundle_adjust(
             )
         return out, x[n_ext + n_int:].reshape(-1, 3)
 
-    cam_idx = np.array([c for c, _ in observations], dtype=np.int64)
-    pt_idx = np.array([p for _, p in observations], dtype=np.int64)
-
     def residuals(x: np.ndarray) -> np.ndarray:
         cams_i, pts_i = build(x)
         projected = np.empty((len(observations), 2), dtype=np.float64)
@@ -377,6 +432,15 @@ def bundle_adjust(
                 continue
             projected[mask] = project_points(cam, pts_i[pt_idx[mask]])
         return (projected - pixels).ravel()
+
+    if 2 * len(observations) < x0.size:
+        raise ValueError(
+            "недостаточно наблюдений для метода LM: число скалярных остатков "
+            "должно быть не меньше числа оптимизируемых параметров"
+        )
+    initial_residuals = residuals(x0)
+    if not np.isfinite(initial_residuals).all():
+        raise ValueError("начальная проекция наблюдений содержит неконечные значения")
 
     result = least_squares(residuals, x0, method="lm", max_nfev=200)
     new_cams, new_pts = build(result.x)

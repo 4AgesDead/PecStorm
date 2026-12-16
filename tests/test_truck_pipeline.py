@@ -1,7 +1,7 @@
 """Тесты truck-workflow: проекция в видео, шум 2D, трекинг, пропуски видов,
 источник с детектором, обмен детекциями, метрики с coverage, динамическая камера.
 
-Синтетические проверки (§7.4/7.5 брифа) идут на геометрии ``make_sim_setup``:
+Синтетические проверки выполняются на геометрии ``make_sim_setup``:
 там известна истинная 3D-точка, поэтому можно измерить ошибку, а не только
 репроекционную невязку. Реальные данные используются там, где нужна именно
 проверка ingestion/поз (проекция GT-пивота в кадры, вращение cam5).
@@ -141,7 +141,7 @@ class _StubDetector:
 
 
 class TestDetectorSource(unittest.TestCase):
-    """§P0.3: детектор реально запускается на кадрах источника."""
+    """Детектор запускается на кадрах источника."""
 
     def test_detector_applied_and_named(self):
         src = DetectingFrameSource(_StubSource(), _StubDetector(), name="cam7")
@@ -355,7 +355,7 @@ class TestTrackingDropout(unittest.TestCase):
 
 
 class TestDynamicCameraUpdate(unittest.TestCase):
-    """P0.5: поза cam5 обновляется на каждом шаге, а не один раз при создании."""
+    """Поза cam5 обновляется на каждом шаге, а не один раз при создании."""
 
     def test_pipeline_updates_provider_cameras(self):
         ds = TruckDataset.discover()

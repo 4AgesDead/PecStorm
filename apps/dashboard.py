@@ -82,7 +82,12 @@ for (const c of cams) {
   d.innerHTML = `<img src="/stream/${c}" alt="${c}"><div class="cap">${cap}</div>`;
   grid.appendChild(d);
 }
-async function ctl(action){ await fetch('/api/control?action='+action); }
+async function ctl(action){
+  await fetch('/api/control?action='+action, {
+    method: 'POST',
+    headers: {'X-PecStorm-Control': '1'}
+  });
+}
 async function tick(){
   try{
     const r = await fetch('/api/stats'); const s = await r.json();
@@ -143,7 +148,6 @@ class Tracker:
         self.last_run = None
         self.conf = float(args.conf)
         self.fps_now = 0.0
-        self.conf_history = []
 
     def _make_pipeline(self):
         """Новый конвейер (нужен при перезапуске видео по кругу)."""
@@ -188,7 +192,7 @@ class Tracker:
             gt_points=gt_points, gt_position=gt_pos)
         return canvas
 
-    def _render(self, name, img, dets, position, status, views, t,
+    def _render(self, name, img, dets, position, status, t,
                 trail=None, forecast=None, gt_position=None):
         for d in dets:
             if d.bbox is None:
@@ -208,7 +212,7 @@ class Tracker:
                     u1, v1 = project(cam, forecast[-1])
                     dashed_line(img, (int(u0), int(v0)), (int(u1), int(v1)),
                                 (245, 245, 245), 2, dash=8, step=16)
-                except Exception:
+                except (ValueError, OverflowError):
                     pass
         if position is not None and cam is not None:
             try:
@@ -218,7 +222,7 @@ class Tracker:
                                cv2.MARKER_SQUARE, 18, 2)
                 cv2.putText(img, f"3D {status}", (int(u) + 12, int(v) - 10),
                             cv2.FONT_HERSHEY_SIMPLEX, 0.55, col, 2, cv2.LINE_AA)
-            except Exception:
+            except (ValueError, OverflowError):
                 pass
         if gt_position is not None and cam is not None:
             try:
@@ -228,7 +232,7 @@ class Tracker:
                 cv2.putText(img, "GT", (int(gu) + 12, int(gv) - 10),
                             cv2.FONT_HERSHEY_SIMPLEX, 0.55, (0, 220, 255), 2,
                             cv2.LINE_AA)
-            except Exception:
+            except (ValueError, OverflowError):
                 pass
         cv2.rectangle(img, (0, 0), (620, 52), (0, 0, 0), -1)
         cv2.putText(img, f"{name}  f={self.frame_idx}  t={t:6.2f} s  det={len(dets)}",
@@ -236,7 +240,7 @@ class Tracker:
         draw_legend(img)
         return img
 
-    def _apply_azimuth(self, last_points):
+    def _apply_azimuth(self):
         """Поправка «от ракурса» к последней точке каждого трека (для показа)."""
         if not self.azimuth:
             return
@@ -303,7 +307,6 @@ class Tracker:
         self.err_n = 0
 
     def loop(self):
-        last_t = time.perf_counter()
         while not self.stop:
             if self.paused:
                 time.sleep(0.05)
@@ -334,8 +337,8 @@ class Tracker:
                     det.timestamp = t
                 dets_by_cam[cam.name] = d
             result = self.pipe.step(t, dets_by_cam, frame=self.frame_idx)
-            self._apply_azimuth(None)
-            position, status, views = None, "-", []
+            self._apply_azimuth()
+            position, status = None, "-"
             shown_pos, shown_status = None, "-"
             trail, forecast = None, None
             updated = False
@@ -344,8 +347,7 @@ class Tracker:
                 pts = sorted(track.points, key=lambda p: p.timestamp)
                 if pts:
                     last = pts[-1]
-                    position, status, views = (np.asarray(last.position), last.status,
-                                               list(last.views))
+                    position, status = np.asarray(last.position), last.status
             if position is not None:
                 self._push_history(t, position, status)
                 shown_pos, shown_status = position, status
@@ -368,7 +370,7 @@ class Tracker:
             for cam, img in zip(self.ds.cameras, imgs):
                 gt_pos = self.gt.get(self.frame_idx) if self.show_gt else None
                 vis = self._render(cam.name, img, dets_by_cam.get(cam.name, []),
-                                   shown_pos, shown_status, views, t, trail, forecast,
+                                   shown_pos, shown_status, t, trail, forecast,
                                    gt_position=gt_pos)
                 if self.args.preview_scale != 1.0:
                     h, w = vis.shape[:2]
@@ -385,7 +387,7 @@ class Tracker:
                 if ok:
                     with self.lock:
                         self.frames["map"] = buf.tobytes()
-            except Exception as exc:
+            except (cv2.error, ValueError, OverflowError) as exc:
                 print(f"карта: {exc}", file=sys.stderr)
             dt = time.perf_counter() - t0
             self.fps_now = 1.0 / max(dt, 1e-6)
@@ -393,7 +395,6 @@ class Tracker:
             target = 1.0 / self.args.target_fps if self.args.target_fps else 0.0
             if target and time.perf_counter() - t0 < target:
                 time.sleep(target - (time.perf_counter() - t0))
-            last_t = time.perf_counter()
 
     def stats(self):
         cov = self.pipe.coverage or {}
@@ -465,27 +466,40 @@ def make_handler(tracker: Tracker):
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
                 self.wfile.write(body)
-            elif u.path == "/api/control":
-                action = parse_qs(u.query).get("action", [""])[0]
-                if action == "toggle":
-                    tracker.paused = not tracker.paused
-                elif action == "gt_toggle":
-                    tracker.show_gt = not tracker.show_gt
-                elif action == "conf_up":
-                    tracker.conf = min(tracker.conf + 0.05, 0.95)
-                    tracker.detector.conf = tracker.conf
-                elif action == "conf_down":
-                    tracker.conf = max(tracker.conf - 0.05, 0.05)
-                    tracker.detector.conf = tracker.conf
-                body = json.dumps({"ok": True, "paused": tracker.paused,
-                                   "conf": tracker.conf}).encode()
-                self.send_response(200)
-                self.send_header("Content-Type", "application/json")
-                self.send_header("Content-Length", str(len(body)))
-                self.end_headers()
-                self.wfile.write(body)
             else:
                 self.send_error(404)
+
+        def do_POST(self):
+            u = urlparse(self.path)
+            if u.path != "/api/control":
+                self.send_error(404)
+                return
+            if self.headers.get("X-PecStorm-Control") != "1":
+                self.send_error(403)
+                return
+
+            action = parse_qs(u.query).get("action", [""])[0]
+            if action == "toggle":
+                tracker.paused = not tracker.paused
+            elif action == "gt_toggle":
+                tracker.show_gt = not tracker.show_gt
+            elif action == "conf_up":
+                tracker.conf = min(tracker.conf + 0.05, 0.95)
+                tracker.detector.conf = tracker.conf
+            elif action == "conf_down":
+                tracker.conf = max(tracker.conf - 0.05, 0.05)
+                tracker.detector.conf = tracker.conf
+            else:
+                self.send_error(400, "unknown control action")
+                return
+
+            body = json.dumps({"ok": True, "paused": tracker.paused,
+                               "conf": tracker.conf}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
 
     return Handler
 

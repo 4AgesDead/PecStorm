@@ -1,11 +1,14 @@
 """Тесты отрисовки пути в пульте: сглаживание, разрывы, выбор трека."""
 
+import http.client
+import threading
 import unittest
+from http.server import ThreadingHTTPServer
 from types import SimpleNamespace
 
 import numpy as np
 
-from apps.dashboard import Tracker, _JUMP, _smooth_run
+from apps.dashboard import Tracker, _JUMP, _smooth_run, make_handler
 from multiview3d.types import MEASURED, PREDICTED_ONLY, Track, TrackPoint
 
 
@@ -78,6 +81,58 @@ class TestTrackChoice(unittest.TestCase):
 
     def test_empty_result(self):
         self.assertIsNone(Tracker._pick_track(SimpleNamespace(tracks=[])))
+
+
+class TestDashboardControls(unittest.TestCase):
+    def test_control_requires_post_and_custom_header(self):
+        tracker = SimpleNamespace(
+            paused=False,
+            show_gt=False,
+            conf=0.25,
+            detector=SimpleNamespace(conf=0.25),
+        )
+        server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(tracker))
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        connection = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=2)
+
+        try:
+            connection.request("GET", "/api/control?action=toggle")
+            response = connection.getresponse()
+            response.read()
+            self.assertEqual(response.status, 404)
+            self.assertFalse(tracker.paused)
+
+            connection.request("POST", "/api/control?action=toggle")
+            response = connection.getresponse()
+            response.read()
+            self.assertEqual(response.status, 403)
+            self.assertFalse(tracker.paused)
+
+            connection.request(
+                "POST",
+                "/api/control?action=toggle",
+                headers={"X-PecStorm-Control": "1"},
+            )
+            response = connection.getresponse()
+            response.read()
+            self.assertEqual(response.status, 200)
+            self.assertTrue(tracker.paused)
+
+            connection.request(
+                "POST",
+                "/api/control?action=invalid",
+                headers={"X-PecStorm-Control": "1"},
+            )
+            response = connection.getresponse()
+            response.read()
+            self.assertEqual(response.status, 400)
+        finally:
+            connection.close()
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=2.0)
+
 
 
 if __name__ == "__main__":

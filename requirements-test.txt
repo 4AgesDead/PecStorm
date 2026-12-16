@@ -1,0 +1,7 @@
+# Minimal runtime dependencies for the unittest suite.
+# ML inference runtimes (torch/ultralytics/onnxruntime) are intentionally
+# excluded: model-backed detector tests require external model assets.
+numpy==2.5.4
+opencv-python-headless==5.0.0.93
+scipy==1.18.1
+matplotlib==3.11.2
