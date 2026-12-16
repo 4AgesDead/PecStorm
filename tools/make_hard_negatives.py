@@ -64,7 +64,7 @@ def main(argv: list[str] | None = None) -> int:
             except ValueError:
                 continue
             if 0 <= uv[0] < cam.width and 0 <= uv[1] < cam.height:
-                continue                      # пивот в кадре: это не негатив
+                continue
             best = max((d for d in items if d.bbox is not None),
                        key=lambda d: d.score, default=None)
             if best is None or best.score < args.min_score:
@@ -102,7 +102,7 @@ def main(argv: list[str] | None = None) -> int:
 
     (out / "negatives.txt").write_text("\n".join(list_paths) + "\n", encoding="utf-8")
 
-    # Собираем общий список train (основной датасет + негативы) и data-конфиг
+
     base = Path("datasets/truck/pseudo")
     train_base = (base / "train.txt").read_text(encoding="utf-8").splitlines()
     combined = [p for p in train_base if p.strip()] + list_paths
