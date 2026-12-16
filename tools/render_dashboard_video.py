@@ -107,7 +107,7 @@ def draw_table(canvas, f, end, fps, status, coverage, mae, n_err,
                 (40, BOTTOM + 82), cv2.FONT_HERSHEY_SIMPLEX, 0.65,
                 (200, 200, 200), 1, cv2.LINE_AA)
 
-    # покрытие: только фактическое значение
+
     cv2.putText(canvas, f"покрытие: {coverage * 100:5.1f} %", (40, BOTTOM + 126),
                 cv2.FONT_HERSHEY_SIMPLEX, 0.75, (80, 255, 80), 2, cv2.LINE_AA)
     bx, by, bw, bh = 40, BOTTOM + 140, 760, 22
@@ -123,7 +123,7 @@ def draw_table(canvas, f, end, fps, status, coverage, mae, n_err,
                 (40, BOTTOM + 245), cv2.FONT_HERSHEY_SIMPLEX, 0.55,
                 (160, 160, 160), 1, cv2.LINE_AA)
 
-    # легенда
+
     lx, ly = 960, BOTTOM + 80
     items = [((80, 255, 80), "измерено"), ((0, 175, 255), "прогноз"),
              ((245, 245, 245), "вперёд"), ((145, 145, 145), "разрыв"),
@@ -191,7 +191,7 @@ def main(argv: list[str] | None = None) -> int:
         map_trail = build_trail(sub, n_map, args.smooth)
         fc = forecast(sub, args.forecast_s, args.bridge_s) if pos is not None else None
 
-        # накопленные метрики по факту
+
         measured_total = sum(1 for ff in range(args.start, f + 1)
                              if (ests.get(ff) or {}).get("status") == "MEASURED")
         processed = f - args.start + 1
@@ -218,7 +218,7 @@ def main(argv: list[str] | None = None) -> int:
                     (1300, 40), cv2.FONT_HERSHEY_SIMPLEX, 0.6,
                     (200, 200, 200), 1, cv2.LINE_AA)
 
-        # карта
+
         if not args.no_map:
             map_canvas, map_view = render_map_panel(
                 map_trail, fc, pos, status, f / fps, f,
@@ -230,7 +230,7 @@ def main(argv: list[str] | None = None) -> int:
             canvas[TOP:TOP + TILE_H, 0:TILE_W] = map_tile
             draw_tile_border(canvas, 0, TOP, "план X–Y (мир)")
 
-        # камеры: слоты 1..5 при карте, иначе 0..4
+
         for ci, cam in enumerate(ds.cameras):
             slot = ci if args.no_map else ci + 1
             x = (slot % 3) * TILE_W
