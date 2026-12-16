@@ -28,7 +28,7 @@ def bench(device: str) -> float:
     x, y = a.to(device), b.to(device)
     if device == "cuda":
         torch.cuda.synchronize()
-    for _ in range(2):                      # прогрев
+    for _ in range(2):
         x @ y
     if device == "cuda":
         torch.cuda.synchronize()
