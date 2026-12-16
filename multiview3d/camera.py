@@ -95,7 +95,7 @@ def ideal_camera(cam: CameraCalibration) -> CameraCalibration:
 def back_project_ray(cam: CameraCalibration, pixel: np.ndarray) -> np.ndarray:
     """Единичный луч камеры через пиксель в мировых координатах."""
     px = np.asarray(pixel, dtype=float).reshape(1, 1, 2)
-    norm = cv2.undistortPoints(px, cam.K, cam.dist)  # нормализованные координаты (z=1)
+    norm = cv2.undistortPoints(px, cam.K, cam.dist)
     d = norm[0, 0]
     dir_cam = np.array([d[0], d[1], 1.0], dtype=float)
     R = np.asarray(cam.R, dtype=float)
@@ -197,7 +197,7 @@ def refine_point(
                 Xd = X.copy()
                 Xd[k] += step
                 ud = uv_of(cam, Xd)
-                # Якобиан невязок: d(uv - px)/dX = d uv / dX.
+
                 J[2 * i, k] = (ud[0] - uv0[0]) / step
                 J[2 * i + 1, k] = (ud[1] - uv0[1]) / step
         if not np.isfinite(r).all() or not np.isfinite(J).all():
@@ -243,7 +243,7 @@ def _fundamental(c1: CameraCalibration, c2: CameraCalibration) -> np.ndarray:
     E = _skew(t) @ R
     K1 = np.asarray(c1.K, dtype=float)
     K2 = np.asarray(c2.K, dtype=float)
-    # Строчная конвенция: u2^T F u1 = 0 => F = K2^-T @ E @ K1^-1.
+
     F = np.linalg.inv(K2).T @ E @ np.linalg.inv(K1)
     return F / np.linalg.norm(F)
 
@@ -289,11 +289,11 @@ def epipolar_distance_matrix(
     p1 = undistort_pixels(c1, np.asarray(pixels1, dtype=float).reshape(-1, 2))
     p2 = undistort_pixels(c2, np.asarray(pixels2, dtype=float).reshape(-1, 2))
     F = fundamental_matrix(c1, c2)
-    lines = np.c_[p1, np.ones(p1.shape[0])] @ F.T  # (N1, 3) эпиполярные линии по пикселям p1
+    lines = np.c_[p1, np.ones(p1.shape[0])] @ F.T
     norm = np.hypot(lines[:, 0], lines[:, 1])
     norm[norm < 1e-12] = np.inf
-    pts2 = np.c_[p2, np.ones(p2.shape[0])]  # (N2, 3)
-    return np.abs(lines @ pts2.T) / norm[:, None]  # (N1, N2)
+    pts2 = np.c_[p2, np.ones(p2.shape[0])]
+    return np.abs(lines @ pts2.T) / norm[:, None]
 
 
 def epipolar_distance(
