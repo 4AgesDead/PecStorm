@@ -176,7 +176,7 @@ class Tracker:
                 best, key_best = track, key
         return best
 
-    # оставлены как методы: на них опираются тесты
+
     _path_runs = staticmethod(path_runs)
     _gap_pairs = staticmethod(gap_pairs)
 
@@ -203,9 +203,9 @@ class Tracker:
                         cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 190, 0), 1, cv2.LINE_AA)
         cam = self.ds.provider.calibrations_at(self.frame_idx, nearest=True).get(name)
         if cam is not None and trail:
-            # Траектория: толстая зелёная — измерения, оранжевая — прогноз
+
             draw_path(img, trail, lambda P: project_points(cam, P), STYLES_VIDEO)
-            # Прогноз вперёд «призраком»: белая пунктирная линия
+
             if forecast:
                 try:
                     u0, v0 = project(cam, forecast[0])
