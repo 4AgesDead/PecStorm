@@ -83,7 +83,7 @@ class LatestFrameBuffer:
         while True:
             with self._lock:
                 item = None
-                while True:                      # вычерпываем очередь до последнего
+                while True:
                     try:
                         item = self._q.get_nowait()
                     except queue.Empty:

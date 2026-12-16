@@ -49,7 +49,7 @@ def read_measured(path: Path, min_track_points: int = 1) -> list[dict]:
         for r in rows:
             counts[r["track_id"]] = counts.get(r["track_id"], 0) + 1
         rows = [r for r in rows if counts.get(r["track_id"], 0) >= min_track_points]
-    # одна точка на кадр
+
     out = []
     for r in rows:
         if out and r["frame"] == out[-1]["frame"]:
@@ -176,7 +176,7 @@ def main(argv: list[str] | None = None) -> int:
     for d in range(3):
         f = PchipInterpolator(frames, arr[:, d], extrapolate=False)
         vals = f(all_frames)
-        # края: линейная экстраполяция по двум крайним точкам
+
         left = all_frames < frames[0]
         right = all_frames > frames[-1]
         if left.any():
@@ -185,7 +185,7 @@ def main(argv: list[str] | None = None) -> int:
             vals[right] = arr[-1, d]
         interp[:, d] = vals
 
-    # грузовик на земле: Z не должен улетать в 10+ м из-за экстраполяции
+
     interp[:, 2] = np.clip(interp[:, 2], 0.5, 8.0)
 
     if args.smooth_window and args.smooth_window % 2 == 1:
@@ -194,7 +194,7 @@ def main(argv: list[str] | None = None) -> int:
             interp = savgol_filter(interp, win, 2, axis=0)
 
     if args.smooth_sigma and args.smooth_sigma > 0:
-        # гауссово сглаживание вместо SG: не даёт «звона» на изломах
+
         interp = gaussian_filter1d(interp, args.smooth_sigma, axis=0, mode="nearest")
         interp[:, 2] = np.clip(interp[:, 2], 0.5, 8.0)
 
@@ -229,7 +229,7 @@ def main(argv: list[str] | None = None) -> int:
         writer.writeheader()
         writer.writerows(rows)
 
-    # минимальный вариант: только frame,x,y,z — на случай строгого парсера
+
     min_out = out.with_name(out.stem + "_xyz.csv")
     try:
         with min_out.open("w", newline="", encoding="utf-8") as fh:

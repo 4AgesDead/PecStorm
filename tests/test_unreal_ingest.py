@@ -293,7 +293,7 @@ class TestCameraUnits(unittest.TestCase):
         center = -cam.R.T @ cam.t
         expected = unreal_to_right(*row.loc)
         np.testing.assert_allclose(center, expected, atol=1e-9)
-        # 1 см UE = 0.01 м: центр камеры в метрах, а не в сантиметрах
+
         np.testing.assert_allclose(center * 100.0, np.array(row.loc) * np.array([1, -1, 1]))
         self.assertLess(np.linalg.norm(center), 10_000.0)
 
@@ -323,7 +323,7 @@ class TestUnrealToOpenCvAxes(unittest.TestCase):
 
     def _cam(self):
         parsed = parse_camera_csv(CAM1_CSV)
-        # камера в начале координат, без поворота: X вперёд, Y вправо, Z вверх
+
         row = UnrealRow(0, (0.0, 0.0, 0.0), (0.0, 0.0, 0.0))
         return camera_from_row(row, "test", parsed.focal_mm, parsed.sensor_mm, 1920, 1080)
 
@@ -333,9 +333,9 @@ class TestUnrealToOpenCvAxes(unittest.TestCase):
         right = project_point(cam, unreal_to_right(1000.0, 1000.0, 0.0))
         up = project_point(cam, unreal_to_right(1000.0, 0.0, 1000.0))
         np.testing.assert_allclose(center, [960.0, 540.0], atol=1e-6)
-        self.assertGreater(right[0], 960.0)   # +Y UE (вправо) -> правее центра
+        self.assertGreater(right[0], 960.0)
         self.assertAlmostEqual(right[1], 540.0, places=6)
-        self.assertLess(up[1], 540.0)         # +Z UE (вверх) -> выше центра
+        self.assertLess(up[1], 540.0)
         self.assertAlmostEqual(up[0], 960.0, places=6)
 
     def test_behind_camera_raises(self):
@@ -365,7 +365,7 @@ class TestCameraConvention(unittest.TestCase):
         cam = camera_from_row(row, "down", 60.0, parsed.sensor_mm, 1920, 1080)
         self.assertAlmostEqual(float(np.linalg.det(cam.R)), 1.0, places=9)
         np.testing.assert_allclose(cam.R @ cam.R.T, np.eye(3), atol=1e-12)
-        # оптическая ось действительно смотрит вниз
+
         axis = cam.R.T @ np.array([0.0, 0.0, 1.0])
         self.assertAlmostEqual(float(axis[2]), -np.sin(np.radians(45.0)), places=9)
         center = -cam.R.T @ cam.t
@@ -377,7 +377,7 @@ class TestCameraConvention(unittest.TestCase):
         for pitch in (-10.0, 0.0, 7.0):
             row = UnrealRow(0, (0.0, 0.0, 0.0), (0.0, pitch, 0.0))
             r, _, _ = build_extrinsics(row, legacy=True)
-            # у старой формулы det = cos(2*pitch): при pitch=0 обе совпадают
+
             self.assertAlmostEqual(float(np.linalg.det(r)),
                                    float(np.cos(np.radians(2.0 * pitch))), places=9)
             r_new, _, _ = build_extrinsics(row)

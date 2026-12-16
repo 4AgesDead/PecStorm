@@ -208,7 +208,7 @@ class MultiViewPipeline:
         self.tracker = MultiViewTracker(self.names, self.cameras, self.config.fusion)
         self.provider = camera_provider
         self.fps = fps if fps is not None else self.config.fps
-        # track_id -> {observations, points, states, covariances, pos_var, vel_var}
+
         self.track_history: dict[int, dict[str, Any]] = {}
         self.step_times: list[float] = []
         self.stage_times: dict[str, list[float]] = {
@@ -217,13 +217,13 @@ class MultiViewPipeline:
         self.frame_times: list[float] = []
         self.frame_indices: list[int] = []
         self.last_result: FrameFusionResult | None = None
-        # coverage по статусам (§7.6): сколько кадров дали измерение/прогноз/ничего
+
         self.coverage: dict[str, int] = {
             "frames": 0, "measured": 0, "predicted_only": 0, "none": 0,
             "monocular": 0, "views_histogram": {},
         }
 
-    # ---------- сборка источников из конфига ----------
+
 
     def build_sources(self, *, repeat: bool | None = None) -> tuple[list[FrameSource], Any]:
         """Источники кадров по ``config.streams``; второй элемент — синтетика или None.
@@ -280,7 +280,7 @@ class MultiViewPipeline:
                 raise ValueError(f"неизвестный kind потока: {sc.kind!r}")
         return sources, sim_dataset if sim_dataset is not None else dataset
 
-    # ---------- шаги ----------
+
 
     def frame_of(self, timestamp: float) -> int | None:
         """Номер кадра по таймкоду (``round(t * fps)``); без fps — ``None``.
@@ -419,7 +419,7 @@ class MultiViewPipeline:
                     allow_partial=self.config.partial_cameras,
                 )
                 if aligned is None:
-                    # Стоп-защита: источники исчерпаны или камеры молчат дольше stall.
+
                     if all(r.closed for r in readers) or (time.perf_counter() - t_last_step) > stall:
                         break
                     time.sleep(0.01)
@@ -439,7 +439,7 @@ class MultiViewPipeline:
                 r.close()
         return self.raw_tracks()
 
-    # ---------- треки и сглаживание ----------
+
 
     def raw_tracks(self) -> list[Track]:
         """Треки по измеренным точкам (отфильтрованным Калманом, до RTS)."""

@@ -44,7 +44,7 @@ def axes(pitch, yaw, roll):
 def pixel(cam_i, frame, pt, d_yaw, d_pitch, s):
     rows, focal, sensor = cams[cam_i]
     row = rows[frame]
-    # effective angles: pitch sign flipped (sp=-1), yaw from CSV + d_yaw
+
     eff_pitch = -row.rot[1] + d_pitch
     eff_yaw = row.rot[2] + d_yaw
     d = pt - np.array(row.loc) * CM_TO_M

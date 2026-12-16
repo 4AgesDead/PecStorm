@@ -15,7 +15,7 @@ from .types import CameraCalibration, Track
 
 def _matplotlib():
     import matplotlib
-    matplotlib.use("Agg")  # без экрана: файл на диск
+    matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     return plt
 

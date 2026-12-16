@@ -28,7 +28,7 @@ if hasattr(sys.stdout, "reconfigure"):
 import matplotlib
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
+import matplotlib.pyplot as plt
 
 
 def get_stats(url: str) -> dict | None:

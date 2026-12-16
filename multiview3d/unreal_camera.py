@@ -37,8 +37,8 @@ CM_TO_M = 0.01
 @dataclass
 class UnrealRow:
     frame: int
-    loc: tuple[float, float, float]      # (X, Y, Z) в сантиметрах UE
-    rot: tuple[float, float, float]      # (roll, pitch, yaw) в градусах UE
+    loc: tuple[float, float, float]
+    rot: tuple[float, float, float]
 
 
 @dataclass
@@ -167,14 +167,14 @@ def ue_rot_to_matrix(roll_deg: float, pitch_deg: float, yaw_deg: float,
     sr, cr = np.sin(np.radians(roll_deg)), np.cos(np.radians(roll_deg))
     fwd = np.array([cp * cy, cp * sy, sp])
     right = np.array([sr * sp * cy - cr * sy, sr * sp * sy + cr * cy, -sr * cp])
-    if legacy:  # историческая (неортонормальная) формула
+    if legacy:
         up = np.array([cr * sp * cy + sr * sy, cr * sp * sy - sr * cy, cr * cp])
     else:
         up = np.array([-cr * sp * cy - sr * sy, -cr * sp * sy + sr * cy, cr * cp])
-    return np.vstack((fwd, right, up)).T  # columns: fwd, right, up (UE world basis)
+    return np.vstack((fwd, right, up)).T
 
 
-# Flip of the UE left-handed world into a right-handed frame (det = -1).
+
 S_FLIP = np.diag([1.0, -1.0, 1.0])
 
 
@@ -198,7 +198,7 @@ def build_extrinsics(row: UnrealRow, legacy: bool = False
     if legacy:
         axes = ue_rot_to_matrix(roll, -pitch, yaw, legacy=True)
     else:
-        axes = ue_rot_to_matrix(roll, pitch, yaw)   # columns = fwd,right,up (UE)
+        axes = ue_rot_to_matrix(roll, pitch, yaw)
     r_w2c = np.array([axes[:, 1], -axes[:, 2], axes[:, 0]]) @ S_FLIP
     c_w = unreal_to_right(*row.loc)
     t = -r_w2c @ c_w
@@ -244,8 +244,8 @@ def camera_from_row(row: UnrealRow, name: str, focal_mm: float,
 
 @dataclass
 class GroundTruth:
-    frames: np.ndarray                 # (N,) int, номера кадров
-    positions_m: np.ndarray            # (N,3) метры в правой системе UE_ue
+    frames: np.ndarray
+    positions_m: np.ndarray
     invalid_cells: list[dict]
     repaired_frames: list[int]
     source_path: str

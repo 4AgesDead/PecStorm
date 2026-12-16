@@ -14,7 +14,7 @@ from multiview3d.unreal_camera import parse_camera_csv, parse_track_csv, CM_TO_M
 
 DATA = Path("scene1/zadania")
 
-# точка касания колёс с дорогой (full-res), вручную по просмотренным кадрам
+
 ANCHORS = {
     (1, 0):   (222, 505),
     (2, 300): (835, 540),
@@ -45,7 +45,7 @@ def axes(pitch, yaw, roll, sp, sy, so):
 def pixel(cam_i, frame, pt_m, sr, sp, sy, so):
     rows, focal, sensor = cams[cam_i]
     row = rows[frame]
-    d = pt_m - np.array(row.loc) * CM_TO_M       # pivot->camera? camera->pivot
+    d = pt_m - np.array(row.loc) * CM_TO_M
     fwd, right, up = axes(row.rot[1], row.rot[2], row.rot[0], sp, sy, so)
     pl = np.array([sr * (right @ d), -up @ d, fwd @ d])
     if pl[2] <= 0:

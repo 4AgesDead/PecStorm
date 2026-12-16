@@ -38,7 +38,7 @@ def check_imports() -> dict[str, str]:
         try:
             importlib.import_module(f"multiview3d.{name}")
             status[name] = "ok"
-        except Exception as exc:  # noqa: BLE001 - нужен любой отказ
+        except Exception as exc:
             status[name] = f"{type(exc).__name__}: {exc}"
             if name in REQUIRED:
                 failures.append(f"импорт {name}: {status[name]}")
@@ -134,19 +134,19 @@ def main() -> int:
     print("2) синтетика + детектор")
     try:
         check_sim_detector()
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         failures.append(f"синтетика/детектор: {type(exc).__name__}: {exc}")
 
     print("3) FrameReader")
     try:
         check_frame_reader()
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         failures.append(f"FrameReader: {type(exc).__name__}: {exc}")
 
     print("4) сквозной прогон (fusion + pipeline + metrics)")
     try:
         check_end_to_end()
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         failures.append(f"сквозной прогон: {type(exc).__name__}: {exc}")
 
     print()

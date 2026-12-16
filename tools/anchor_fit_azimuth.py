@@ -74,7 +74,7 @@ def main(argv: list[str] | None = None) -> int:
             views = tuple(sorted(p.views or ()))
             if len(views) < 2:
                 continue
-            heading = heading_from_positions(points, i)   # как на рантайме
+            heading = heading_from_positions(points, i)
             if heading is None:
                 continue
             cams = ds.provider.calibrations_at(p.frame, nearest=True)

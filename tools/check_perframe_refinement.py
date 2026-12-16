@@ -91,7 +91,7 @@ def fit_frame(f, per, fit_names):
 before, after = [], []
 for f, per in rows:
     names = sorted(per)
-    fit_name, test_name = names[0], names[1]      # честное разделение видов
+    fit_name, test_name = names[0], names[1]
     p = fit_frame(f, per, [fit_name])
     for name, target in ((fit_name, "fit"), (test_name, "test")):
         det, cam = per[name]

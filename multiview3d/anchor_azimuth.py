@@ -117,7 +117,7 @@ def apply_to_track(track, coefficients: dict[str, np.ndarray],
         az = wrap_angle(bearing - heading)
         delta = -(basis(az) @ coef)
         norm = float(np.linalg.norm(delta))
-        if norm > MAX_CORRECTION_M:          # защита от выбросов модели
+        if norm > MAX_CORRECTION_M:
             delta = delta * (MAX_CORRECTION_M / norm)
         deltas.append(delta)
 

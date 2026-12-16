@@ -123,7 +123,7 @@ def main(argv: list[str] | None = None) -> int:
         obs = old
     print("IoU по камерам:", per_cam)
 
-    # 2D-сдвиг «центр бокса -> пивот» по камерам (по псевдо-GT)
+
     shifts: dict[str, list[float]] = {}
     for o in obs:
         try:

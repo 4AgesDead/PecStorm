@@ -48,7 +48,7 @@ def build_series(gt: dict, points, frames: list[int]):
         if f in index:
             gt_xyz[index[f]] = np.asarray(p, dtype=float)
 
-    # При нескольких точках на кадр предпочитаем MEASURED и максимальную confidence.
+
     best: dict[int, tuple[int, float, object]] = {}
     for p in points:
         if p.frame is None or p.frame not in index:

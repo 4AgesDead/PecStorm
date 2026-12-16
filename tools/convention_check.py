@@ -11,7 +11,7 @@ DATA = Path("scene1/zadania")
 M_LOCAL = np.array([[0., 1, 0], [0, 0, -1], [1, 0, 0]])
 S_FLIP = np.diag([1., -1, 1])
 
-# вручную отмеченные bbox (u1,u2,v1,v2) в full-res 1920x1080, по просмотренным кадрам
+
 BOXES = {
     (1, 0):   (95, 350, 415, 505),
     (2, 300): (770, 900, 450, 540),
@@ -43,9 +43,9 @@ def predict(cam_i, frame, sr, sp, sy, so):
     rows, focal, sensor = cams[cam_i]
     row = rows[frame]
     pt = gt_by[frame]
-    d = np.array(row.loc) * CM_TO_M - pt   # camera -> pivot, UE метры (без флипа)
+    d = np.array(row.loc) * CM_TO_M - pt
     fwd, right, up = axes(row.rot[1], row.rot[2], row.rot[0], sp, sy, so)
-    pl = np.array([sr * (right @ -d), -up @ -d, fwd @ -d])  # d_cam = pivot - cam = -d
+    pl = np.array([sr * (right @ -d), -up @ -d, fwd @ -d])
     if pl[2] <= 0:
         return None
     fx = focal * 1920 / sensor[0]; fy = focal * 1080 / sensor[1]

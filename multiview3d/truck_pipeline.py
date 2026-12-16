@@ -44,9 +44,9 @@ ESTIMATE_COLUMNS = ["frame", "timestamp", "x", "y", "z", "vx", "vy", "vz",
                     "confidence"]
 
 
-# --------------------------------------------------------------------------
-# 2D-детекции: обмен между этапами
-# --------------------------------------------------------------------------
+
+
+
 
 
 def detection_to_row(det: Detection2D, frame: int) -> dict[str, Any]:
@@ -101,9 +101,9 @@ def load_detections(path: str | Path) -> dict[int, dict[str, list[Detection2D]]]
     return out
 
 
-# --------------------------------------------------------------------------
-# Стадия 1: детекция
-# --------------------------------------------------------------------------
+
+
+
 
 
 @dataclass
@@ -181,9 +181,9 @@ def detection_rows(detections: dict[int, dict[str, list[Detection2D]]]
                 yield detection_to_row(det, frame)
 
 
-# --------------------------------------------------------------------------
-# Стадия 2: реконструкция
-# --------------------------------------------------------------------------
+
+
+
 
 
 def build_pipeline(dataset: TruckDataset, *, fusion: FusionConfig | None = None,
@@ -281,7 +281,7 @@ def load_estimates(path: str | Path) -> list[TrackPoint]:
     with Path(path).open(encoding="utf-8") as fh:
         for row in csv.DictReader(fh):
             views = [v for v in (row.get("views") or "").split("|") if v]
-            num = lambda key: (float(row[key]) if row.get(key) not in (None, "")  # noqa: E731
+            num = lambda key: (float(row[key]) if row.get(key) not in (None, "")
                                else float("nan"))
             pts.append(TrackPoint(
                 timestamp=float(row["timestamp"]),
@@ -373,9 +373,9 @@ def write_estimates_json(result: ReconstructionResult, path: str | Path,
     return doc
 
 
-# --------------------------------------------------------------------------
-# Вспомогательное
-# --------------------------------------------------------------------------
+
+
+
 
 
 def frames_range(dataset: TruckDataset, *, start: int | None = None,

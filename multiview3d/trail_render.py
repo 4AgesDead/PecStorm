@@ -17,7 +17,7 @@ from __future__ import annotations
 import cv2
 import numpy as np
 
-JUMP = object()                     # разрыв из-за скачка трека
+JUMP = object()
 _SG_CACHE: dict[int, np.ndarray] = {}
 
 STYLES_VIDEO = {"measured": ((20, 90, 20), 8, (80, 255, 80), 4),
@@ -89,9 +89,9 @@ def path_runs(trail):
             cur, st_cur = [], None
             continue
         p, st = item
-        if cur and st != st_cur:            # смена статуса — новый отрезок
+        if cur and st != st_cur:
             runs.append((st_cur, cur))
-            cur = [cur[-1]]                 # сшить без визуального разрыва
+            cur = [cur[-1]]
         cur.append(np.asarray(p, dtype=float))
         st_cur = st
     if cur:
@@ -138,7 +138,7 @@ def draw_path(canvas, trail, to_pixels, styles, max_gap_m=120.0,
                 cv2.polylines(canvas, [poly], False, halo, hth, cv2.LINE_AA)
                 cv2.polylines(canvas, [poly], False, core, cth, cv2.LINE_AA)
             i = j
-    # пропадание измерения: серый пунктир «здесь данных нет», путь не рвётся
+
     for a_world, b_world in gap_pairs(trail):
         if float(np.linalg.norm(b_world - a_world)) > max_gap_m:
             continue
@@ -160,7 +160,7 @@ def build_trail(history, n: int, smooth: int = 5,
         gap = i and (t - h[i - 1][0]) > max_gap_s
         jump = i and float(np.linalg.norm(np.asarray(p) - np.asarray(h[i - 1][1]))) > jump_m
         if gap or jump:
-            # пропадание/телепорт: серый пунктир-соединитель, путь не рвётся
+
             seq.append(None)
         seq.append((np.asarray(p, dtype=float), st))
     out: list = []
@@ -244,7 +244,7 @@ def map_window(points, view=None):
     pts = [np.asarray(p[:2], dtype=float) for p in points]
     if len(pts) >= 5:
         p = np.vstack(pts)
-        # 2–98 %: случайный выброс триангуляции не должен «раздувать» карту
+
         lo = np.percentile(p, 2, axis=0)
         hi = np.percentile(p, 98, axis=0)
         cx, cy = (lo + hi) / 2
@@ -258,7 +258,7 @@ def map_window(points, view=None):
     if view is None:
         return float(span), float(cx), float(cy)
     pspan, pcx, pcy = view
-    # окно расширяется сразу, а сжимается плавно — карта не «дёргается»
+
     span = max(0.85 * pspan + 0.15 * span, span)
     return float(span), 0.8 * pcx + 0.2 * float(cx), 0.8 * pcy + 0.2 * float(cy)
 
@@ -319,7 +319,7 @@ def render_map_panel(trail, forecast_points, position, status, t, frame_idx,
     cv2.putText(canvas, "Y, м", (w // 2 + 8, 18),
                 cv2.FONT_HERSHEY_SIMPLEX, 0.45, (150, 160, 170), 1, cv2.LINE_AA)
 
-    # эталон: жёлтая линия под оценкой, чтобы не перекрывать её
+
     if gt_points:
         gp = np.asarray(gt_points, dtype=float)
         if gp.size:

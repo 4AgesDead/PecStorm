@@ -30,8 +30,8 @@ if hasattr(sys.stdout, "reconfigure"):
 import matplotlib
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
+import matplotlib.pyplot as plt
+import numpy as np
 
 
 def read_json(path: Path) -> dict | None:
@@ -52,7 +52,7 @@ def plot_error_vs_frame(rows: list[dict], out: Path) -> bool:
     if not pts:
         return False
     x = np.array([int(r["frame"]) for r in pts])
-    y = np.array([float(r["error_mm"]) for r in pts]) / 1000.0  # мм -> м
+    y = np.array([float(r["error_mm"]) for r in pts]) / 1000.0
     status = [r.get("status") or "" for r in pts]
     fig, ax = plt.subplots(figsize=(10, 4))
     for label, color in (("MEASURED", "#1b7f3b"), ("PREDICTED_ONLY", "#d17b00")):
@@ -210,7 +210,7 @@ def main(argv: list[str] | None = None) -> int:
         from multiview3d.truck_dataset import TruckDataset
         gt_by_frame = TruckDataset.discover(
             args.root, repairs_path=args.repairs or None).ground_truth_by_frame()
-    except (OSError, ValueError, RuntimeError) as exc:  # нет данных — график строится по GT из CSV
+    except (OSError, ValueError, RuntimeError) as exc:
         print(f"  GT датасета недоступен ({exc}); компоненты — по GT из CSV")
     if plot_components(rows, gt_by_frame, out_dir / "components_vs_time.png",
                        out_dir / "components_error_vs_time.png", fps=fps,

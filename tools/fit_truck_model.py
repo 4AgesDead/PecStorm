@@ -82,7 +82,7 @@ def corners_world(size: np.ndarray, center: np.ndarray, yaw: float,
     """
     sx, sy, sz = size
     half = {"X": sx / 2, "Y": sy / 2, "Z": sz / 2}
-    # локальные оси: up (мировая Z), forward (горизонт по yaw), lateral
+
     up = half[up_axis] * 2
     fwd = half[fwd_axis] * 2 * fwd_sign
     lat_axis = [a for a in "XYZ" if a not in (up_axis, fwd_axis)][0]
@@ -183,7 +183,7 @@ def main(argv: list[str] | None = None) -> int:
             vals.append(iou(box, o["box"]))
         return float(np.mean(vals)) if vals else 0.0
 
-    # 1) грубый перебор осей и курса (или фиксированная физическая ориентация)
+
     best = None
     if args.up and args.forward:
         up_axis, fwd_axis, fwd_sign = args.up, args.forward, float(args.forward_sign)
@@ -201,8 +201,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"лучший грубый вариант: up={up_axis}, forward={fwd_axis}"
               f"{'+' if fwd_sign > 0 else '-'}, dyaw={dyaw0}°, IoU={score:.3f}")
 
-    # 2) непрерывная подгонка: сдвиг, доворот курса, масштаб и положение pivot
-    # вдоль корпуса (beta). Beta объясняет разъезд рамок между камерами.
+
+
     x0 = np.array([0.0, 0.0, 0.0, float(dyaw0), 2.0, 0.4])
     bounds = [(-8.0, 8.0), (-8.0, 8.0), (-4.0, 8.0), (-180.0, 180.0),
               (1.0, 6.0), (0.0, 0.6)]

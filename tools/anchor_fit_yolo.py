@@ -76,7 +76,7 @@ def collect(ds: TruckDataset, detector, frames: list[int],
                 x1, y1, x2, y2 = best.bbox
                 if anchor == "bottom_center":
                     if y2 >= height - 2:
-                        continue  # нижняя граница обрезана кадром
+                        continue
                     center = np.array([(x1 + x2) / 2.0, y2], dtype=float)
                 else:
                     center = np.asarray(best.center, dtype=float)

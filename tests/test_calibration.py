@@ -42,14 +42,14 @@ def render_board_view(K, dist, R, t, pattern, square, width, height, border_sq=4
             if ring or (i + j) % 2 == 1:
                 board[i * s:(i + 1) * s, j * s:(j + 1) * s] = 255
 
-    # board-пиксель -> плоскость полигона (центр в 0), плоскость -> изображение.
+
     sx = square / s
     S = np.array([[sx, 0, -(cols + 3) / 2 * square],
                   [0, sx, -(rows + 3) / 2 * square], [0, 0, 1]])
     H = K @ np.column_stack((R[:, 0], R[:, 1], t)) @ S
     ideal = cv2.warpPerspective(board, H, (width, height))
     if dist is not None and np.any(np.asarray(dist) != 0):
-        # Карта «искажённый пиксель -> идеальный пиксель»: out(p) = ideal(undistort(p)).
+
         grid = np.stack(np.meshgrid(np.arange(width), np.arange(height)), axis=-1)
         und = cv2.undistortPoints(grid.reshape(-1, 1, 2).astype(np.float64),
                                   K, np.asarray(dist, np.float64), P=K)
@@ -67,8 +67,8 @@ class TestCalibration(unittest.TestCase):
         K_true = np.array([[600.0, 0.0, width / 2], [0.0, 600.0, height / 2], [0, 0, 1]])
         dist_true = np.array([-0.05, 0.02, 0.001, 0.001, 0.0])
 
-        # 8 ракурсов: разный радиус/высота и смещённая цель взгляда —
-        # разнообразие нужен, иначе fy и cy плохо отделяются друг от друга.
+
+
         cfg = [(0.25, 0.35, (0.0, 0.0, 0.0)), (0.30, 0.55, (0.06, -0.05, 0.0)),
                (0.25, 0.45, (-0.06, 0.05, 0.0)), (0.35, 0.30, (0.05, 0.05, 0.0)),
                (0.28, 0.50, (-0.05, -0.06, 0.0)), (0.25, 0.40, (0.0, -0.06, 0.0)),
@@ -91,8 +91,8 @@ class TestCalibration(unittest.TestCase):
         self.assertLess(abs(cam.K[0, 2] - K_true[0, 2]), 20)
         self.assertLess(abs(cam.K[1, 2] - K_true[1, 2]), 20)
 
-        # Для каждого ракурса решаем внешние параметры (solvePnP по восстановленным
-        # внутренним) и проверяем репроецию в исходные пиксели.
+
+
         obj = board_object_points((cols, rows), square)
         rms_max, n_views = 0.0, 0
         for v in views:
