@@ -28,11 +28,11 @@ if hasattr(sys.stdout, "reconfigure"):
 import matplotlib
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
-from matplotlib import rcParams  # noqa: E402
+import matplotlib.pyplot as plt
+import numpy as np
+from matplotlib import rcParams
 
-from multiview3d.truck_dataset import DEFAULT_REPAIRS, DEFAULT_ROOT, TruckDataset  # noqa: E402
+from multiview3d.truck_dataset import DEFAULT_REPAIRS, DEFAULT_ROOT, TruckDataset
 
 rcParams.update({"font.size": 10, "axes.grid": True, "grid.alpha": 0.25,
                  "figure.facecolor": "white", "axes.facecolor": "white"})
@@ -135,13 +135,13 @@ def main(argv: list[str] | None = None) -> int:
     hold_stats = stats(hold_errors)
     hold_coverage = hold_measured / max(len(hold_frames), 1)
 
-    # ---- фигура ----
+
     fig, (ax1, ax2) = plt.subplots(
         1, 2, figsize=(14.5, 6.6), gridspec_kw={"width_ratios": [1.0, 1.05]})
     fig.suptitle(args.title, fontsize=13, fontweight="bold")
 
     ax1.plot(gt_xy[:, 0], gt_xy[:, 1], color="black", lw=2.0, label="эталон (GT)")
-    # путь оценки — тонкая линия только внутри непрерывных участков
+
     seg: list[tuple[float, float]] = []
     prev_f = None
     for f, xy in zip(meas_frames, meas_xy):
