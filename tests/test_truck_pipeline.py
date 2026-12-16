@@ -264,7 +264,7 @@ class TestAnchorViewsOffset(unittest.TestCase):
         np.testing.assert_allclose(res.candidates[0].position, truth + offset,
                                    atol=1e-6)
 
-        # ключ записан в другом порядке — после нормализации он тот же
+
         other = FusionConfig(association_mode="single_target",
                              max_reprojection_px=60.0,
                              anchor_offset_views={"|".join(reversed(names)): (1.0, 1.0, 1.0)})
@@ -272,7 +272,7 @@ class TestAnchorViewsOffset(unittest.TestCase):
         np.testing.assert_allclose(res2.candidates[0].position,
                                    truth + np.array([1.0, 1.0, 1.0]), atol=1e-6)
 
-        # чужой набор видов — сдвиг не применяется
+
         alien = FusionConfig(association_mode="single_target",
                              max_reprojection_px=60.0,
                              anchor_offset_views={"camX|camY": (5.0, 5.0, 5.0)})
