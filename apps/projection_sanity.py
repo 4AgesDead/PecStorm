@@ -21,9 +21,9 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.stdout.reconfigure(encoding="utf-8")
 
-from multiview3d.camera_provider import CameraSpec, CameraStateProvider  # noqa: E402
-from multiview3d.camera import project_point  # noqa: E402
-from multiview3d.unreal_camera import load_ground_truth  # noqa: E402
+from multiview3d.camera_provider import CameraSpec, CameraStateProvider
+from multiview3d.camera import project_point
+from multiview3d.unreal_camera import load_ground_truth
 
 DATA_ROOT = Path("scene1/zadania")
 GT_PATH = DATA_ROOT / "xyzpowcameta/object_transform_SM_AA_track.csv"
@@ -74,7 +74,7 @@ def main() -> int:
     gt = load_ground_truth(GT_PATH, repairs_path=REPAIRS, strict=False)
     gt_pos = {int(f): p for f, p in zip(gt.frames, gt.positions_m)}
 
-    # --- карта видимости: пивот в кадре (с запасом 0 px) по каждому кадру/шагу ---
+
     visibility: dict[int, dict[str, list[float]]] = {}
     frames_to_check = list(range(0, 1001, args.step))
     for f in frames_to_check:
@@ -103,7 +103,7 @@ def main() -> int:
         json.dumps({str(k): v for k, v in visibility.items()}, ensure_ascii=False, indent=1),
         encoding="utf-8")
 
-    # --- оверлеи для выбранных кадров ---
+
     for f in [int(x) for x in args.frames.split(",")]:
         row = visibility.get(f)
         cams = provider.calibrations_at(f)
