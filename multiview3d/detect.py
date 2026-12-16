@@ -25,8 +25,8 @@ def scale_to_model(width: int, height: int, model_size: int) -> tuple[int, int, 
     if model_size < 2:
         raise ValueError("model_size должен быть не меньше 2")
     scale = model_size / max(width, height)
-    # Не округляем размеры до чётных: для узких кадров это могло дать 0
-    # и привести к ошибке cv2.resize.
+
+
     new_w = max(1, int(round(width * scale)))
     new_h = max(1, int(round(height * scale)))
     pad_x = (model_size - new_w) // 2
@@ -64,7 +64,7 @@ def nms(boxes: np.ndarray, scores: np.ndarray, iou_threshold: float = 0.45) -> l
     valid_scores = scores[valid]
     x1, y1, x2, y2 = valid_boxes.T
     areas = (x2 - x1) * (y2 - y1)
-    # Stable sort makes equal-confidence results deterministic.
+
     order = np.argsort(-valid_scores, kind="stable")
     keep: list[int] = []
     while order.size:
@@ -99,7 +99,7 @@ class YoloDetector:
                  classes: list[int] | None = None, device: str = "cpu",
                  imgsz: int = 640, class_names: list[str] | None = None,
                  agnostic_nms: bool = False, tta: bool = False):
-        from ultralytics import YOLO  # ленивый импорт: без torch не ломает пакет
+        from ultralytics import YOLO
         self.model = YOLO(model)
         self.conf = conf
         self.device = device
@@ -145,7 +145,7 @@ class OnnxDetector:
     def __init__(self, model_path: str, *, input_size: int = 640,
                  conf: float = 0.35, output_name: str | None = None,
                  classes: list[int] | None = None):
-        import onnxruntime as ort  # ленивый импорт
+        import onnxruntime as ort
         self.sess = ort.InferenceSession(
             model_path, providers=["CPUExecutionProvider"])
         self.input_name = self.sess.get_inputs()[0].name
@@ -162,7 +162,7 @@ class OnnxDetector:
                                          self.input_size - 2 * pad_y))
         canvas = np.full((self.input_size, self.input_size, 3), 114, np.uint8)
         canvas[pad_y:pad_y + resized.shape[0], pad_x:pad_x + resized.shape[1]] = resized
-        blob = canvas[:, :, ::-1].astype(np.float32)[None] / 255.0  # BGR->RGB
+        blob = canvas[:, :, ::-1].astype(np.float32)[None] / 255.0
         out = self.sess.run([self.output_name],
                             {self.input_name: np.ascontiguousarray(blob)})[0]
         arr = np.asarray(out).reshape(-1, np.asarray(out).shape[-1])
@@ -205,7 +205,7 @@ class YoloOnnxDetector:
     def __init__(self, model_path: str, *, imgsz: int = 960, conf: float = 0.25,
                  providers: list[str] | None = None, class_names: list[str] | None = None,
                  iou: float = 0.45, pad_value: int = 114):
-        import onnxruntime as ort  # ленивый импорт
+        import onnxruntime as ort
 
         opts = ort.SessionOptions()
         opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
@@ -257,7 +257,7 @@ class YoloOnnxDetector:
 
     def detect(self, frame_bgr: np.ndarray) -> list[Detection2D]:
         canvas, scale, pad_x, pad_y = self._letterbox(frame_bgr)
-        # BGR -> RGB, HWC -> CHW, [0,1], батч 1: ultralytics ждёт NCHW
+
         blob = np.ascontiguousarray(
             canvas[:, :, ::-1].transpose(2, 0, 1).astype(np.float32)[None] / 255.0)
         out = self.sess.run([self.output_name],
@@ -265,7 +265,7 @@ class YoloOnnxDetector:
         arr = np.asarray(out)[0]
         if arr.ndim != 2:
             return []
-        if arr.shape[0] < arr.shape[1]:      # [4+nc, N] -> [N, 4+nc]
+        if arr.shape[0] < arr.shape[1]:
             arr = arr.T
         if arr.shape[1] < 5:
             return []
@@ -283,14 +283,14 @@ class YoloOnnxDetector:
         cls = cls[keep]
 
         boxes = np.empty_like(xywh)
-        boxes[:, 0] = xywh[:, 0] - xywh[:, 2] / 2  # x1
-        boxes[:, 1] = xywh[:, 1] - xywh[:, 3] / 2  # y1
-        boxes[:, 2] = xywh[:, 0] + xywh[:, 2] / 2  # x2
-        boxes[:, 3] = xywh[:, 1] + xywh[:, 3] / 2  # y2
+        boxes[:, 0] = xywh[:, 0] - xywh[:, 2] / 2
+        boxes[:, 1] = xywh[:, 1] - xywh[:, 3] / 2
+        boxes[:, 2] = xywh[:, 0] + xywh[:, 2] / 2
+        boxes[:, 3] = xywh[:, 1] + xywh[:, 3] / 2
 
         detections: list[Detection2D] = []
         h, w = frame_bgr.shape[:2]
-        for c in np.unique(cls):             # NMS по классам, как в ultralytics
+        for c in np.unique(cls):
             m = cls == c
             for i in nms(boxes[m], scores[m], self.iou):
                 x1, y1, x2, y2 = boxes[m][i]
