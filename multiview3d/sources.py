@@ -45,7 +45,7 @@ class DetectingFrameSource:
         self.frames_detected = 0
         self.detections_total = 0
 
-    # ---------- протокол FrameSource ----------
+
 
     def read(self) -> tuple[float, np.ndarray, list[Detection2D]] | None:
         item = self.source.read()
@@ -89,7 +89,7 @@ class DetectingFrameSource:
         if close is not None:
             close()
 
-    def __repr__(self) -> str:  # pragma: no cover - диагностика
+    def __repr__(self) -> str:
         return f"DetectingFrameSource(name={self.name!r}, source={self.source!r})"
 
 
