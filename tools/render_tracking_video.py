@@ -45,8 +45,8 @@ from multiview3d.trail_render import (build_trail, dashed_line, draw_legend,
                                       render_map_panel)
 from multiview3d.truck_dataset import DEFAULT_REPAIRS, DEFAULT_ROOT, TruckDataset
 
-COLOR_BOX = (255, 190, 0)        # BGR: голубой
-COLOR_GT = (0, 220, 255)         # жёлтый
+COLOR_BOX = (255, 190, 0)
+COLOR_GT = (0, 220, 255)
 COLOR_TEXT = (255, 255, 255)
 
 
@@ -164,7 +164,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"история: {len(hist)} точек, видео: {args.start}..{args.end} "
           f"(шаг {args.step}), {fps:.1f} fps")
 
-    # ---- панель плана X–Y ----
+
     if not args.no_map:
         map_path = out_dir / "map_plan.mp4"
         writer = cv2.VideoWriter(str(map_path), cv2.VideoWriter_fourcc(*args.codec),
@@ -188,7 +188,7 @@ def main(argv: list[str] | None = None) -> int:
             size_mb = map_path.stat().st_size / 1024 ** 2 if map_path.exists() else 0.0
             print(f"map_plan: {written} кадров -> {map_path} ({size_mb:.1f} МБ)")
 
-    # ---- камеры ----
+
     for cam in ds.cameras:
         if cam.name not in wanted:
             continue
@@ -198,7 +198,7 @@ def main(argv: list[str] | None = None) -> int:
             continue
         w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH) * args.scale)
         h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT) * args.scale)
-        ui = max(1.0, h / 540.0)      # как на пульте при 960×540, но крупнее
+        ui = max(1.0, h / 540.0)
         styles = {
             "measured": ((20, 90, 20), max(2, int(round(8 * ui))),
                          (80, 255, 80), max(2, int(round(4 * ui)))),
