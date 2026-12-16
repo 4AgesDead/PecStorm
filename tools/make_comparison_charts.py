@@ -27,10 +27,10 @@ if hasattr(sys.stdout, "reconfigure"):
 import matplotlib
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
+import matplotlib.pyplot as plt
+import numpy as np
 
-# (подпись, eval-json, holdout-json, hitrate-json, финальная?)
+
 CONFIGS = [
     ("база yolov8x (CPU)", "out/truck/evaluation.json", None,
      "out/experiments/hitrate_yolov8x.json", False),
@@ -107,7 +107,7 @@ def main(argv: list[str] | None = None) -> int:
     y = np.arange(len(order))
     colors = ["#1b7f3b" if r["final"] else "#4c72b0" for r in order]
 
-    # --- MAE ---
+
     fig, ax = plt.subplots(figsize=(10, 0.55 * len(order) + 1.6))
     vals = [r["mae"] for r in order]
     ax.barh(y, vals, color=colors, alpha=0.9)
@@ -126,7 +126,7 @@ def main(argv: list[str] | None = None) -> int:
     fig.savefig(out / "comparison_mae.png", dpi=140)
     plt.close(fig)
 
-    # --- покрытие ---
+
     order_c = sorted(rows, key=lambda r: r["coverage"])
     fig, ax = plt.subplots(figsize=(10, 0.55 * len(order_c) + 1.6))
     vals = [r["coverage"] * 100 for r in order_c]
@@ -147,7 +147,7 @@ def main(argv: list[str] | None = None) -> int:
     fig.savefig(out / "comparison_coverage.png", dpi=140)
     plt.close(fig)
 
-    # --- trade-off ---
+
     fig, axes = plt.subplots(1, 2, figsize=(13, 5.5), sharey=True)
     for ax, mode in zip(axes, ("all", "holdout")):
         pts = []
@@ -177,7 +177,7 @@ def main(argv: list[str] | None = None) -> int:
     fig.savefig(out / "comparison_tradeoff.png", dpi=140)
     plt.close(fig)
 
-    # --- recall / precision ---
+
     hr = [r for r in rows if r["recall"] is not None]
     if hr:
         fig, ax = plt.subplots(figsize=(10, 0.6 * len(hr) + 1.6))
